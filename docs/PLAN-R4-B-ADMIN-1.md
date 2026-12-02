@@ -83,13 +83,13 @@ Motor de agenda, bloqueo de días, flujo público, RBAC y auditoría de datos. E
 - El enlace corto `/c/<slug>` sigue existiendo para texto/redes, pero el QR ya no depende de él. Verificado en el panel: QR de `ornith` → `https://huggingface.co/ornith-ai/Ornith-1.5-35B-A3B-GGUF/tree/main`; QR de `agendar` → `http://<host>/agendar`.
 
 **R4-B-ADMIN-5 — Refactor de enlaces cortos: nombre visible y URL completa (2026-11-10).**
-- **Por qué "no aparecían"**: el formulario rechazaba destinos sin esquema (`100.69.186.68:3000/cursos`) y rutas sueltas, así que el alta fallaba sin crear fila.
-- **Validación nueva** (`saveShortLink`): el destino es siempre una **URL completa**. Con esquema se usa tal cual; sin esquema pero con host (`100.69.186.68:3000/cursos`) se normaliza a `http://…`; una ruta suelta (`/cursos`) se rechaza con mensaje claro (el QR no sabría en qué sitio abrir). El **nombre es obligatorio**.
+- **Por qué "no aparecían"**: el formulario rechazaba destinos sin esquema (`100.88.220.96:3000/cursos`) y rutas sueltas, así que el alta fallaba sin crear fila.
+- **Validación nueva** (`saveShortLink`): el destino es siempre una **URL completa**. Con esquema se usa tal cual; sin esquema pero con host (`100.88.220.96:3000/cursos`) se normaliza a `http://…`; una ruta suelta (`/cursos`) se rechaza con mensaje claro (el QR no sabría en qué sitio abrir). El **nombre es obligatorio**.
 - **Lista**: el título de cada fila es el **nombre**; debajo, el destino completo y, en pequeño, `/c/<slug>`.
 - **Orden**: los cortos más recientes aparecen primero (`ORDER BY rowid DESC`).
 - **QR**: codifica el destino exacto (sin prefijos ni `/c/`).
 - **`/c/<slug>`**: los destinos antiguos internos ahora se completan con el **origen real** de la petición (antes usaban `siteUrl()` y morían en la LAN).
-- Verificado: alta `100.69.186.68:3000/cursos` → guardado como `http://100.69.186.68:3000/cursos`, nombre en la lista y QR con esa URL; `/cursos` → rechazado con el mensaje; `/c/ornith` sigue 301 a su destino.
+- Verificado: alta `100.88.220.96:3000/cursos` → guardado como `http://100.88.220.96:3000/cursos`, nombre en la lista y QR con esa URL; `/cursos` → rechazado con el mensaje; `/c/ornith` sigue 301 a su destino.
 
 **R4-B-ADMIN-6 — El elemento del menú "desaparecía" según la página (2026-11-10).**
 - Diagnóstico: el elemento **nunca se borró** (seguía en `nav_items`, visible y renderizado). El problema era la **caché por ruta**: las acciones de menú llamaban `revalidatePath("/")`, que solo invalidaba la portada; las demás rutas estáticas (`/aprende`, `/cursos`, `/links`, `/contacto`…) seguían sirviendo el layout viejo. Por eso se veía en una página y "desaparecía" al navegar.

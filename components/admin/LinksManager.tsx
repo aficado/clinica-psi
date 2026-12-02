@@ -335,7 +335,7 @@ export function LinksManager({
                 label="Destino (URL completa)"
                 value={shortDraft.target}
                 onChange={(v) => setShortDraft({ ...shortDraft, target: v })}
-                hint="https://sitio.com/ruta o http://100.69.186.68:3000/cursos"
+                hint="https://sitio.com/ruta o http://100.88.220.96:3000/cursos"
               />
             </div>
             <SaveBar

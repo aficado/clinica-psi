@@ -197,7 +197,7 @@ Tres niveles, en orden:
 |---|---|
 | Node | 20.18.1 en `/tmp/node-v20.18.1-linux-x64/bin` (**fuera del PATH**; usar `PATH="/tmp/node-v20.18.1-linux-x64/bin:$PATH"`) |
 | Servidor de producción | `npm start` en `clinica-bienestar/` → `0.0.0.0:3000`; corre en background |
-| URL pública | **http://100.69.186.68:3000/** (Tailscale) |
+| URL pública | **http://100.88.220.96:3000/** (Tailscale) |
 | Reavivar el servidor | Si la conexión se niega: matar `next-server` sobrante (PID vía `ss -tlnp`) y relanzar `npm start` en background |
 | Build actual | 31 rutas; CSS `00c0ac521bbc085b.css`; `.next/BUILD_ID` `6kFT-jUCv1zlDeixAXetX` (rebuild 2026-10-23 ronda 11: R4-A agenda real; el de la ronda 10 fue `7u7EpPtMxk7PSRwvnIvHR`); BD local `data/clinica-bienestar.db` (15 tablas; seed + lo que edite el cliente del panel + citas reales) |
 | Verificación headless | Node 26 en `/tmp/opencode/node-v26.11.1-linux-x64/bin/node`; scripts y screenshots en `/tmp/opencode/pptr/` y `/tmp/opencode/r5-shots/` |

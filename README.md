@@ -1,7 +1,7 @@
 # Raíz Viva — Plataforma web de clínica de bienestar integral
 
 > **Estado (2026-11-01):** R0–R2 certificadas; **Fase 3 (R3) ejecutada** (panel con BD local SQLite, modo oscuro, mapa editable, crédito — el gate sigue pendiente del visto bueno formal del dueño, sin bugs reportados). **Fase 4 (R4) en curso: R4-A EJECUTADO + R4-B EN CONSTRUCCIÓN (agenda completa)**: agenda REAL (citas persistentes en SQLite con anti-doble-reserva garantizada por la BD, `/mi-cita` por token desde cualquier dispositivo, módulo `/admin/horarios`) + calendario de mes completo seleccionable + servicios/profesionales/horarios configurables en el panel + cookies de programación. Diferidos: 8.03/8.09; retirado: 8.05 (Apariencia).
-> Corriendo en **http://100.69.186.68:3000/** (Tailscale) y `http://localhost:3000/`.
+> Corriendo en **http://100.88.220.96:3000/** (Tailscale) y `http://localhost:3000/`.
 
 ## 1. Qué es
 
@@ -27,7 +27,7 @@ Sitio móvil-primero en español (MX) para una clínica de bienestar: terapia ps
 | `DEFINITION_OF_DONE.md` | Cierre certificado de R0–R2 (histórico, no tocar) | `docs/` |
 | `ESTRUCTURA-DEL-CODIGO.md` | Qué hace cada archivo, arquitectura, RBAC, trazabilidad | `docs/` |
 | `ORGANIZACION-DEL-PROYECTO.md` | **Crónica de rondas (0–10)**, fases, decisiones, metodología | `docs/` |
-| `INVENTARIO.md` | Máquina (discos, modelos) + §7 resumen del proyecto | `docs/` |
+| `INVENTARIO.md` | Máquina (discos, modelos) + resumen del proyecto → **movido a `~/INVENTARIO.md`** (SSD, fuera de este repo, 2026-11-03) | `~/` |
 | `README.md` | Este: puerta de entrada | raíz |
 
 ## 4. Estado por epica
@@ -84,7 +84,7 @@ npm run notifications # procesa la cola de correos vencidos (stub hasta Resend)
 - **IMPORTANTE:** los cambios en código NO se ven hasta `npm run build` + reiniciar (matar el `next-server` del `:3000` vía `ss -tlnp` y relanzar; log en `/tmp/opencode/serve.log`).
 - **BD:** se crea y siembra sola al primer arranque; `LOCAL_DB_PATH` la sobreescribe. "Reset demo": borrar `data/*.db` y reiniciar (se pierden subidas y ediciones del panel).
 - **Credenciales demo** (`demo123`): `admin@raizviva.mx` · `terapista@raizviva.mx` · `asistente@raizviva.mx`.
-- **URL pública:** http://100.69.186.68:3000/ (Tailscale).
+- **URL pública:** http://100.88.220.96:3000/ (Tailscale).
 
 ## 8. Siguientes pasos
 

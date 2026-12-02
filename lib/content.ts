@@ -1459,7 +1459,7 @@ export function moveItem(table: IdTable, id: string, dir: -1 | 1): SaveResult {
 /**
  * R4-B-ADMIN-5: el destino de un enlace corto es SIEMPRE una URL completa.
  * - Con esquema (`https://…`, `http://…`) se usa tal cual.
- * - Sin esquema pero con host (`100.69.186.68:3000/cursos`, `sitio.mx/x`)
+ * - Sin esquema pero con host (`100.88.220.96:3000/cursos`, `sitio.mx/x`)
  *   se normaliza a `http://…`.
  * - Una ruta suelta (`/cursos`) NO se acepta: no hay forma de saber en qué
  *   sitio debe abrir el QR.
@@ -1485,7 +1485,7 @@ export function saveShortLink(slug: string, target: string, label: string): Save
   if (!href) {
     return {
       ok: false,
-      error: "Escribe la URL completa (p. ej. https://sitio.com/ruta o http://100.69.186.68:3000/cursos).",
+      error: "Escribe la URL completa (p. ej. https://sitio.com/ruta o http://100.88.220.96:3000/cursos).",
     };
   }
   const now = Date.now();
