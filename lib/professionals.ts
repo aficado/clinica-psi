@@ -136,6 +136,7 @@ export function seedProfessionalsIfEmpty(): void {
         p.name,
         p.role,
         JSON.stringify(p.services),
+        JSON.stringify(p.modalities ?? ["presencial", "enlinea"]),
         JSON.stringify(p.days),
         p.open,
         p.close,
@@ -212,5 +213,18 @@ export function upsertRulesForPro(pro: {
     const open = dow === 6 ? pro.saturday?.open : undefined;
     const close = dow === 6 ? pro.saturday?.close : undefined;
     up.run(pro.id, dow, open ?? pro.open, close ?? pro.close, now, now);
+  }
+  // Desactivar los días que se quitaron del perfil para que dejen de ofrecerse en `/agendar`.
+  const existingRules = db
+    .prepare("SELECT day_of_week FROM availability_rules WHERE pro_id = ? AND active = 1")
+    .all(pro.id) as Array<{ day_of_week: number }>;
+  const activeDays = new Set(pro.days);
+  const off = db.prepare(
+    "UPDATE availability_rules SET active = 0, updated_at = ? WHERE pro_id = ? AND day_of_week = ?",
+  );
+  for (const r of existingRules) {
+    if (!activeDays.has(r.day_of_week)) {
+      off.run(now, pro.id, r.day_of_week);
+    }
   }
 }

@@ -284,19 +284,20 @@ export function daySlotsFor(dateIso: string, proId: string): DaySlotsWithReason 
     };
   }
 
-  // PB-3 (R4-B-3): un día bloqueado por excepción (vacaciones/festivo) no
-  // ofrece horarios, tenga o no regla el profesional ese día.
-  const ex = exceptionFor(proId, dateIso);
-  const fullDayBlock = ex !== undefined && (ex.startHour === null || ex.endHour === null);
-  if (fullDayBlock)
+  // PB-3 (R4-B-3): un día bloqueado por cualquier excepción de día completo
+  // (propia o `*` de la clínica) cierra el día entero, aunque existan bloqueos parciales.
+  const covering = exceptionsCovering(proId, dateIso);
+  const fullDayEx = covering.find((e) => e.startHour === null || e.endHour === null);
+  if (fullDayEx)
     return {
       dateIso,
       hours: [],
       reason: "cerrado",
       freeCount: 0,
       // La nota es privada del admin: el paciente solo ve el tipo.
-      blockedLabel: exceptionKindLabel(ex),
+      blockedLabel: exceptionKindLabel(fullDayEx),
     };
+  const ex = covering[0];
 
   const rule = getRule(proId, dateIso);
   if (!rule)
@@ -390,11 +391,11 @@ function slotCandidateError(
     return `La agenda abre hasta el ${win.max} (${getBookingWindowDays()} días de anticipación).`;
   const rule = getRules().find((r) => r.active && r.proId === proId && r.dow === hourOfIso(dateIso));
   if (!rule) return "Ese día el profesional no atiende. Elige otro.";
-  // PB-3 (R4-B-3): el bloqueo por excepción también corta por API (no solo
-  // en la vista): aunque alguien mande el slot a mano, no se agenda.
-  const ex = exceptionFor(proId, dateIso);
-  if (ex && (ex.startHour === null || ex.endHour === null))
-    return `Ese día está bloqueado en la agenda (${exceptionKindLabel(ex)}). Elige otro.`;
+  // PB-3 (R4-B-3): cualquier bloqueo de día completo (propio o `*`) corta el día entero.
+  const covering = exceptionsCovering(proId, dateIso);
+  const fullDayEx = covering.find((e) => e.startHour === null || e.endHour === null);
+  if (fullDayEx)
+    return `Ese día está bloqueado en la agenda (${exceptionKindLabel(fullDayEx)}). Elige otro.`;
   if (blockedHours(proId, dateIso).has(hour))
     return "Esa hora está bloqueada en la agenda. Elige otra.";
   if (hour < rule.open || hour > rule.close) return "Esa hora está fuera del horario del profesional.";
@@ -414,8 +415,8 @@ export function saveRule(input: {
   if (!getProfessionals().some((p) => p.id === input.proId)) return { ok: false, error: "Profesional desconocido." };
   if (!Number.isInteger(input.dow) || input.dow < 0 || input.dow > 6) return { ok: false, error: "El día no es válido." };
   if (!Number.isInteger(input.open) || !Number.isInteger(input.close)) return { ok: false, error: "Las horas deben ser enteras." };
-  if (input.open < 0 || input.open > 23 || input.close < 0 || input.close > 24)
-    return { ok: false, error: "Las horas deben estar entre 0 y 24." };
+  if (input.open < 0 || input.open > 23 || input.close < 0 || input.close > 23)
+    return { ok: false, error: "Las horas deben estar entre 0 y 23." };
   if (input.open >= input.close) return { ok: false, error: "La hora de cierre debe ser mayor que la de apertura." };
 
   const db = getDb();
@@ -851,9 +852,10 @@ export function yearSchedule(proId: string, year: number): YearDay[] {
     const lastDay = getLastDayOfMonth(`${ym}-01`);
     for (let d = 1; d <= lastDay; d++) {
       const dateIso = `${ym}-${String(d).padStart(2, "0")}`;
-      const ex = exRows.find((e) => e.date_from <= dateIso && dateIso <= e.date_to);
-      if (ex) {
-        out.push({ dateIso, free: 0, taken: takenByDate.get(dateIso) ?? 0, reason: "cerrado", blocked: exceptionLabel(ex) });
+      const dayExs = exRows.filter((e) => e.date_from <= dateIso && dateIso <= e.date_to);
+      const fullEx = dayExs.find((e) => e.start_hour === null || e.end_hour === null);
+      if (fullEx) {
+        out.push({ dateIso, free: 0, taken: takenByDate.get(dateIso) ?? 0, reason: "cerrado", blocked: exceptionLabel(fullEx) });
         continue;
       }
       const rule = rules.find((r) => r.dow === hourOfIso(dateIso));
@@ -861,10 +863,25 @@ export function yearSchedule(proId: string, year: number): YearDay[] {
         out.push({ dateIso, free: 0, taken: takenByDate.get(dateIso) ?? 0, reason: "no_atiende" });
         continue;
       }
-      const slots = Math.max(0, rule.close - rule.open);
+      const blockedSet = new Set<number>();
+      for (const e of dayExs) {
+        if (e.start_hour !== null && e.end_hour !== null) {
+          for (let h = e.start_hour; h <= e.end_hour; h++) blockedSet.add(h);
+        }
+      }
+      let slots = 0;
+      for (let h = rule.open; h <= rule.close; h++) {
+        if (!blockedSet.has(h)) slots += 1;
+      }
       const taken = takenByDate.get(dateIso) ?? 0;
       const free = Math.max(0, slots - taken);
-      out.push({ dateIso, free, taken, reason: slots > 0 && free === 0 ? "sin_cupo" : null });
+      out.push({
+        dateIso,
+        free,
+        taken,
+        reason: slots === 0 ? "cerrado" : free === 0 ? "sin_cupo" : null,
+        ...(slots === 0 && dayExs[0] ? { blocked: exceptionLabel(dayExs[0]) } : {}),
+      });
     }
   }
   return out;
@@ -998,6 +1015,18 @@ export function cancelAppointment(token: string, opts: { enforceCutoff: boolean;
   return { ok: true };
 }
 
+/** Marca una cita confirmada como completada (desde el panel admin). */
+export function completeAppointment(token: string): ScheduleResult {
+  const db = getDb();
+  const row = db.prepare("SELECT id, status FROM appointments WHERE token = ?").get(token) as
+    | { id: number; status: string }
+    | undefined;
+  if (!row) return { ok: false, error: "No encontramos esa cita." };
+  if (row.status !== "confirmada") return { ok: false, error: "Solo se pueden completar citas confirmadas." };
+  db.prepare("UPDATE appointments SET status = 'completada', updated_at = ? WHERE id = ?").run(Date.now(), row.id);
+  return { ok: true };
+}
+
 /** Reprogramación con enlace único (5.07): mueve la misma cita a un slot libre, con la misma garantía 5.04. */
 export function rescheduleAppointment(token: string, dateIso: string, hour: number): ScheduleResult {
   const row = getDb().prepare("SELECT * FROM appointments WHERE token = ?").get(token) as
@@ -1060,13 +1089,16 @@ function rowToView(r: AppointmentRow): AppointmentView {
   const start = startMs(r.date, r.hour);
   const now = Date.now();
   const svc = getServicesAll().find((s) => s.slug === r.service_slug);
-  const pro = getProfessionals().find((p) => p.id === r.pro_id) ?? proFor(r.service_slug);
+  const proRow = getDb()
+    .prepare("SELECT name FROM professionals WHERE id = ? LIMIT 1")
+    .get(r.pro_id) as { name: string } | undefined;
+  const proName = proRow?.name ?? getProfessionalsAll().find((p) => p.id === r.pro_id)?.name ?? r.pro_id;
   return {
     token: r.token,
     serviceSlug: r.service_slug,
     serviceName: svc?.name ?? "Servicio dado de baja",
     proId: r.pro_id,
-    proName: pro?.name ?? r.pro_id,
+    proName,
     modality: r.modality,
     dateIso: r.date,
     hour: r.hour,

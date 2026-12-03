@@ -24,6 +24,7 @@
 
 import { randomUUID } from "node:crypto";
 import { getDb } from "./db";
+import type { SiteVisualConfig, HomeTestimonial } from "./site-visual-core";
 import {
   articles as seedArticles,
   freeResources as seedFreeResources,
@@ -274,6 +275,8 @@ export interface ServiceInput {
   whatToExpect: string;
   faq: { q: string; a: string }[];
   relatedResource: string | null;
+  image?: string | null;
+  price?: string;
   position?: number;
   visible?: boolean;
 }
@@ -624,6 +627,8 @@ function rowToService(r: ServiceRow): ServiceView {
     whatToExpect: "",
     faq: [],
     relatedResource: null,
+    image: "",
+    price: "",
   });
   return {
     slug: r.slug,
@@ -639,6 +644,8 @@ function rowToService(r: ServiceRow): ServiceView {
       ? (c.faq as unknown[]).map((f) => ({ q: str((f as { q?: unknown }).q), a: str((f as { a?: unknown }).a) }))
       : [],
     relatedResource: str(c.relatedResource),
+    image: str(c.image) || undefined,
+    price: str(c.price) || undefined,
     position: r.position,
     visible: r.visible === 1,
     updatedAt: r.updated_at,
@@ -1008,10 +1015,10 @@ export function saveArticle(input: ArticleInput): SaveResult {
   const content = JSON.stringify({ tags: strArr(input.tags), video: videoRes.video, sections });
   const now = Date.now();
 
-  const exists = db.prepare(`SELECT 1 FROM articles WHERE slug = ? AND deleted_at IS NULL`).all(s) as unknown[];
+  const exists = db.prepare(`SELECT 1 FROM articles WHERE slug = ?`).all(s) as unknown[];
   if (exists.length > 0) {
     db.prepare(
-      `UPDATE articles SET title = ?, category = ?, status = ?, scheduled_at = ?, author = ?, date = ?, excerpt = ?, content = ?, updated_at = ? WHERE slug = ? AND deleted_at IS NULL`,
+      `UPDATE articles SET title = ?, category = ?, status = ?, scheduled_at = ?, author = ?, date = ?, excerpt = ?, content = ?, updated_at = ?, deleted_at = NULL WHERE slug = ?`,
     ).run(title, category, statusRes.status, statusRes.scheduledAt, author, date, excerpt, content, now, s);
     return { ok: true, slug: s };
   }
@@ -1075,10 +1082,10 @@ export function saveResource(input: ResourceInput): SaveResult {
   });
   const now = Date.now();
 
-  const exists = db.prepare(`SELECT 1 FROM free_resources WHERE slug = ? AND deleted_at IS NULL`).all(s) as unknown[];
+  const exists = db.prepare(`SELECT 1 FROM free_resources WHERE slug = ?`).all(s) as unknown[];
   if (exists.length > 0) {
     db.prepare(
-      `UPDATE free_resources SET title = ?, category = ?, minutes = ?, level = ?, status = ?, scheduled_at = ?, description = ?, content = ?, updated_at = ? WHERE slug = ? AND deleted_at IS NULL`,
+      `UPDATE free_resources SET title = ?, category = ?, minutes = ?, level = ?, status = ?, scheduled_at = ?, description = ?, content = ?, updated_at = ?, deleted_at = NULL WHERE slug = ?`,
     ).run(title, category, minutes, level, statusRes.status, statusRes.scheduledAt, description, content, now, s);
     return { ok: true, slug: s };
   }
@@ -1136,20 +1143,24 @@ export function saveService(input: ServiceInput): SaveResult {
     .map((f) => ({ q: str(f.q), a: str(f.a) }))
     .filter((f) => f.q !== "");
   const relatedResource = str(input.relatedResource) || null;
+  const image = str(input.image).trim();
+  const price = str(input.price).trim().slice(0, 80);
   const content = JSON.stringify({
     modalities,
     forWho: str(input.forWho),
     whatToExpect: str(input.whatToExpect),
     faq,
     relatedResource,
+    image: image || null,
+    price,
   });
   const now = Date.now();
   const visible = input.visible === false ? 0 : 1;
 
-  const exists = db.prepare(`SELECT 1 FROM services WHERE slug = ? AND deleted_at IS NULL`).all(s) as unknown[];
+  const exists = db.prepare(`SELECT 1 FROM services WHERE slug = ?`).all(s) as unknown[];
   if (exists.length > 0) {
     db.prepare(
-      `UPDATE services SET name = ?, category = ?, duration = ?, buffer = ?, visible = ?, description = ?, content = ?, updated_at = ? WHERE slug = ? AND deleted_at IS NULL`,
+      `UPDATE services SET name = ?, category = ?, duration = ?, buffer = ?, visible = ?, description = ?, content = ?, updated_at = ?, deleted_at = NULL WHERE slug = ?`,
     ).run(name, category, duration, buffer, visible, description, content, now, s);
     return { ok: true, slug: s };
   }
@@ -1334,7 +1345,7 @@ export function restoreById(table: IdTable, id: string): SaveResult {
 // ------------------------------------------------------------
 
 function validHref(href: string): boolean {
-  return href.startsWith("/") || href.startsWith("http://") || href.startsWith("https://");
+  return (href.startsWith("/") && !href.startsWith("//")) || href.startsWith("http://") || href.startsWith("https://");
 }
 
 export interface LinkItemInput {
@@ -1602,4 +1613,171 @@ export function saveBookingSettings(input: {
     return { ok: false, error: "No se encontraron los ajustes del sitio." };
   }
   return { ok: true };
+}
+
+// ------------------------------------------------------------
+// Control visual de la clínica (`site_settings.site_visual_json`)
+// ------------------------------------------------------------
+
+export function defaultSiteVisualConfig(): SiteVisualConfig {
+  return {
+    clinicName: clinic.name,
+    clinicFullName: clinic.fullName,
+    tagline: clinic.tagline,
+    city: clinic.city,
+    heroBadge: "Clínica de bienestar integral",
+    heroTitle: "Cuida tu cuerpo y tu mente con acompañamiento profesional",
+    heroSubtitle: clinic.tagline,
+    heroImageUrl: "/images/hero.svg",
+    heroCtaLabel: "Agendar una cita",
+    aboutTitle: "El corazón de la clínica",
+    aboutName: clinic.psychologist.name,
+    aboutRole: clinic.psychologist.role,
+    aboutBio: clinic.psychologist.bio,
+    aboutEducation: [...clinic.psychologist.education],
+    aboutImageUrl: "/images/avatar.svg",
+    whatsappDisplay: clinic.whatsapp,
+    whatsappNumber: clinic.whatsappNumber,
+    email: clinic.email,
+    address: clinic.address,
+    hours: clinic.hours,
+    sections: {
+      services: true,
+      about: true,
+      testimonials: false,
+      location: true,
+      booking: true,
+      gratis: false,
+      aprende: false,
+    },
+    testimonials: [],
+  };
+}
+
+/** Lee la configuración visual viva de la clínica (con fallback limpio desde `lib/data.ts`). */
+export function getSiteVisualConfig(): SiteVisualConfig {
+  seedIfEmpty();
+  const base = defaultSiteVisualConfig();
+  const row = getDb()
+    .prepare(`SELECT site_visual_json FROM site_settings WHERE id = 'current'`)
+    .get() as { site_visual_json?: string } | undefined;
+  if (!row?.site_visual_json) return base;
+  try {
+    const parsed = JSON.parse(row.site_visual_json) as Partial<SiteVisualConfig>;
+    if (!parsed || typeof parsed !== "object") return base;
+    const sec = parsed.sections ?? ({} as Partial<SiteVisualConfig["sections"]>);
+    const rawTests = Array.isArray(parsed.testimonials) ? parsed.testimonials : base.testimonials;
+    const testimonials: HomeTestimonial[] = rawTests
+      .filter((t): t is HomeTestimonial => Boolean(t && typeof t === "object"))
+      .map((t, i) => ({
+        id: str(t.id) || `t-${i + 1}`,
+        name: str(t.name).trim(),
+        context: str(t.context).trim(),
+        text: str(t.text).trim(),
+      }))
+      .filter((t) => t.name !== "" && t.text !== "");
+    return {
+      clinicName: str(parsed.clinicName).trim() || base.clinicName,
+      clinicFullName: str(parsed.clinicFullName).trim() || base.clinicFullName,
+      tagline: str(parsed.tagline).trim() || base.tagline,
+      city: str(parsed.city).trim() || base.city,
+      heroBadge: str(parsed.heroBadge).trim(),
+      heroTitle: str(parsed.heroTitle).trim() || base.heroTitle,
+      heroSubtitle: str(parsed.heroSubtitle).trim() || base.heroSubtitle,
+      heroImageUrl: str(parsed.heroImageUrl).trim() || base.heroImageUrl,
+      heroCtaLabel: str(parsed.heroCtaLabel).trim() || base.heroCtaLabel,
+      aboutTitle: str(parsed.aboutTitle).trim() || base.aboutTitle,
+      aboutName: str(parsed.aboutName).trim() || base.aboutName,
+      aboutRole: str(parsed.aboutRole).trim() || base.aboutRole,
+      aboutBio: str(parsed.aboutBio).trim() || base.aboutBio,
+      aboutEducation: Array.isArray(parsed.aboutEducation) ? strArr(parsed.aboutEducation) : base.aboutEducation,
+      aboutImageUrl: str(parsed.aboutImageUrl).trim() || base.aboutImageUrl,
+      whatsappDisplay: str(parsed.whatsappDisplay).trim() || base.whatsappDisplay,
+      whatsappNumber: str(parsed.whatsappNumber).replace(/[^0-9]/g, "") || base.whatsappNumber,
+      email: str(parsed.email).trim() || base.email,
+      address: str(parsed.address).trim() || base.address,
+      hours: str(parsed.hours).trim() || base.hours,
+      sections: {
+        services: sec.services ?? base.sections.services,
+        about: sec.about ?? base.sections.about,
+        testimonials: sec.testimonials ?? base.sections.testimonials,
+        location: sec.location ?? base.sections.location,
+        booking: sec.booking ?? base.sections.booking,
+        gratis: sec.gratis ?? base.sections.gratis,
+        aprende: sec.aprende ?? base.sections.aprende,
+      },
+      testimonials,
+    };
+  } catch {
+    return base;
+  }
+}
+
+/** Guarda toda la configuración visual del sitio (identidad, secciones, portada, contacto, testimonios). */
+export function saveSiteVisualConfig(input: SiteVisualConfig): SaveResult {
+  seedIfEmpty();
+  const clinicName = str(input.clinicName).trim();
+  if (!clinicName) return { ok: false, error: "Escribe el nombre de la clínica." };
+  const heroTitle = str(input.heroTitle).trim();
+  if (!heroTitle) return { ok: false, error: "Escribe el título principal de la portada." };
+
+  const clean: SiteVisualConfig = {
+    clinicName,
+    clinicFullName: str(input.clinicFullName).trim() || clinicName,
+    tagline: str(input.tagline).trim(),
+    city: str(input.city).trim(),
+    heroBadge: str(input.heroBadge).trim(),
+    heroTitle,
+    heroSubtitle: str(input.heroSubtitle).trim(),
+    heroImageUrl: str(input.heroImageUrl).trim() || "/images/hero.svg",
+    heroCtaLabel: str(input.heroCtaLabel).trim() || "Agendar una cita",
+    aboutTitle: str(input.aboutTitle).trim() || "Sobre nosotros",
+    aboutName: str(input.aboutName).trim(),
+    aboutRole: str(input.aboutRole).trim(),
+    aboutBio: str(input.aboutBio).trim(),
+    aboutEducation: strArr(input.aboutEducation),
+    aboutImageUrl: str(input.aboutImageUrl).trim() || "/images/avatar.svg",
+    whatsappDisplay: str(input.whatsappDisplay).trim(),
+    whatsappNumber: str(input.whatsappNumber).replace(/[^0-9]/g, ""),
+    email: str(input.email).trim(),
+    address: str(input.address).trim(),
+    hours: str(input.hours).trim(),
+    sections: {
+      services: Boolean(input.sections?.services),
+      about: Boolean(input.sections?.about),
+      testimonials: Boolean(input.sections?.testimonials),
+      location: Boolean(input.sections?.location),
+      booking: Boolean(input.sections?.booking),
+      gratis: Boolean(input.sections?.gratis),
+      aprende: Boolean(input.sections?.aprende),
+    },
+    testimonials: (Array.isArray(input.testimonials) ? input.testimonials : [])
+      .map((t, i) => ({
+        id: str(t.id) || `t-${i + 1}`,
+        name: str(t.name).trim(),
+        context: str(t.context).trim(),
+        text: str(t.text).trim(),
+      }))
+      .filter((t) => t.name !== "" && t.text !== ""),
+  };
+
+  const res = getDb()
+    .prepare(`UPDATE site_settings SET site_visual_json = ?, updated_at = ? WHERE id = 'current'`)
+    .run(JSON.stringify(clean), Date.now());
+  if (res.changes === 0) {
+    return { ok: false, error: "No se encontraron los ajustes del sitio." };
+  }
+  return { ok: true };
+}
+
+/** Cambia rápidamente la visibilidad de un servicio (ocultar / mostrar desde la lista). */
+export function setServiceVisible(slug: string, visible: boolean): SaveResult {
+  seedIfEmpty();
+  const s = validSlug(slug);
+  if (!s.ok) return s;
+  const res = getDb()
+    .prepare(`UPDATE services SET visible = ?, updated_at = ? WHERE slug = ? AND deleted_at IS NULL`)
+    .run(visible ? 1 : 0, Date.now(), s.slug);
+  if (res.changes === 0) return { ok: false, error: "Ese servicio no existe." };
+  return { ok: true, slug: s.slug };
 }

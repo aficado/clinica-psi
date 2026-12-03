@@ -81,6 +81,7 @@ export function getDb(): DatabaseSync {
 
   db = new DatabaseSync(path);
   db.exec("PRAGMA journal_mode = WAL;");
+  db.exec("PRAGMA busy_timeout = 5000;");
   ensureSchema(db);
   return db;
 }
@@ -386,17 +387,6 @@ function ensureSchema(conn: DatabaseSync): void {
     );
   }
 
-  // R4-B-CAL-1: un bloqueo puede cubrir solo una franja (start_hour..end_hour,
-  // inclusiva). NULL = día completo.
-  const exCols = conn
-    .prepare("PRAGMA table_info(date_exceptions)")
-    .all() as Array<{ name: string }>;
-  for (const col of ["start_hour", "end_hour"]) {
-    if (!exCols.some((c) => c.name === col)) {
-      conn.exec(`ALTER TABLE date_exceptions ADD COLUMN ${col} INTEGER;`);
-    }
-  }
-
   // Excepciones por fecha (R4-B-3, 5.02): bloqueos tipo vacaciones/festivo
   // por profesional (`pro_id`) o para todos (`*`), en un rango ISO inclusivo.
   // El motor (`lib/schedule.ts`) los trata como día sin horarios y la
@@ -410,6 +400,8 @@ function ensureSchema(conn: DatabaseSync): void {
       kind       TEXT NOT NULL DEFAULT 'vacaciones',
       note       TEXT NOT NULL DEFAULT '',
       active     INTEGER NOT NULL DEFAULT 1,
+      start_hour INTEGER,
+      end_hour   INTEGER,
       created_at INTEGER NOT NULL,
       updated_at INTEGER NOT NULL
     );
@@ -418,6 +410,16 @@ function ensureSchema(conn: DatabaseSync): void {
     CREATE INDEX IF NOT EXISTS ix_exception_pro_range
       ON date_exceptions(pro_id, date_from, date_to);
   `);
+
+  // R4-B-CAL-1: compatibilidad con BD creadas antes de start_hour/end_hour.
+  const exCols = conn
+    .prepare("PRAGMA table_info(date_exceptions)")
+    .all() as Array<{ name: string }>;
+  for (const col of ["start_hour", "end_hour"]) {
+    if (!exCols.some((c) => c.name === col)) {
+      conn.exec(`ALTER TABLE date_exceptions ADD COLUMN ${col} INTEGER;`);
+    }
+  }
 
   // R4-B-3 (D-R4-B-5): ventana de reserva editable (default = la constante
   // BOOKING_WINDOW_DAYS de toda la vida) y zona horaria explícita (D-R4-4).
@@ -449,9 +451,10 @@ function ensureSchema(conn: DatabaseSync): void {
   const siteCols = conn
     .prepare("PRAGMA table_info(site_settings)")
     .all() as Array<{ name: string }>;
-  for (const col of ["map_type", "map_query", "map_url"]) {
+  for (const col of ["map_type", "map_query", "map_url", "site_visual_json"]) {
     if (!siteCols.some((c) => c.name === col)) {
-      conn.exec(`ALTER TABLE site_settings ADD COLUMN ${col} TEXT NOT NULL DEFAULT '';`);
+      const def = col === "site_visual_json" ? "'{}'" : "''";
+      conn.exec(`ALTER TABLE site_settings ADD COLUMN ${col} TEXT NOT NULL DEFAULT ${def};`);
     }
   }
 

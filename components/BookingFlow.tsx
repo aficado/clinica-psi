@@ -53,6 +53,14 @@ function BackButton({ to, back }: { to: () => void; back: string }) {
 const modLabel = (m: string) =>
   m === "enlinea" ? "En línea" : m === "presencial" ? "Presencial" : m;
 
+const PRO_DAYS = ["Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb"];
+function formatProDays(days: number[]): string {
+  const s = [...days].sort((a, b) => a - b);
+  if (s.join(",") === "1,2,3,4,5") return "Lunes a viernes";
+  if (s.join(",") === "1,2,3,4,5,6") return "Lunes a sábado";
+  return s.map((d) => PRO_DAYS[d] ?? "").filter(Boolean).join(", ");
+}
+
 
 interface NormalizedInitial {
   service: string | null;
@@ -353,6 +361,7 @@ export function BookingFlow({
         if (res.error.includes("horario")) {
           setHour(null);
           setDateIso(null);
+          setStep(3);
         }
         return;
       }
@@ -548,7 +557,7 @@ export function BookingFlow({
                     <span className="flex flex-wrap items-center gap-2">{p.name}</span>
                     <span className="mt-1 block text-sm font-normal text-ink-soft">{p.role}</span>
                     <span className="mt-1 block text-sm text-ink-soft">
-                      {p.days.length === 6 ? "Lunes a sábado" : "Lunes a viernes"} ·{" "}
+                      {formatProDays(p.days)} ·{" "}
                       {String(p.open).padStart(2, "0")}:00–{String(p.close).padStart(2, "0")}:00
                     </span>
                   </button>
@@ -722,14 +731,14 @@ export function BookingFlow({
                 Tu cita quedó agendada
               </p>
               {summary(service, pro)}
-              <div className="mt-3 flex gap-2 text-sm text-ink-soft">
+              <dl className="mt-3 flex gap-2 text-sm text-ink-soft">
                 <dt className="font-semibold">Referencia:</dt>
                 <dd>
                   <span className="rounded bg-sand px-2 py-0.5 font-mono text-xs">
                     {done.token}
                   </span>
                 </dd>
-              </div>
+              </dl>
               <p className="mt-4 text-sm text-ink-soft">
                 Guarda el enlace de tu cita: con él puedes ver, reprogramar o cancelar desde
                 cualquier dispositivo, sin llamar.

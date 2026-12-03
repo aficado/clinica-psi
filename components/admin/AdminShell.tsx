@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { signOut } from "@/lib/admin/actions";
@@ -10,33 +10,34 @@ import { cn } from "@/lib/utils";
 import { Icon } from "@/components/ui";
 import { ThemeToggle } from "@/components/ThemeToggle";
 
-/**
- * Esqueleto del panel admin (R3-A, 8.04).
- *
- * Sidebar fija (desktop) / drawer (móvil), barra superior con rol y
- * sesión, y botón de cierre. Cada rol ve solo lo que le corresponde
- * (RBAC en el menú, validado de nuevo en cada server action); los
- * módulos que aún no existen se marcan "próximamente".
- */
-const navItems: Array<{
+type AdminIcon = React.ComponentProps<typeof Icon>["name"];
+
+interface NavDef {
   id: string;
   label: string;
   href: string;
-  icon: string;
-  roles: string[];
-  comingSoon?: boolean;
-}> = [
-  { id: "dashboard", label: "Inicio", href: "/admin", icon: "spark", roles: ["admin", "therapist", "assistant"] },
-  { id: "contenido", label: "Contenido", href: "/admin/contenido", icon: "book", roles: ["admin", "therapist"] },
-  { id: "agenda", label: "Agenda", href: "/admin/horarios", icon: "calendar", roles: ["admin", "therapist"] },
-  { id: "profesionales", label: "Profesionales", href: "/admin/profesionales", icon: "user", roles: ["admin", "therapist"] },
+  icon: AdminIcon;
+  roles: RoleId[];
+  optionalContent?: boolean;
+}
+
+/**
+ * Navegación minimalista del panel (4 pantallas principales + Blog/Gratis solo si están activos).
+ * Cero ítems "Próximamente", cero duplicados, cero enlaces rotos.
+ */
+const NAV_ITEMS: NavDef[] = [
+  { id: "inicio", label: "Inicio", href: "/admin", icon: "spark", roles: ["admin", "therapist"] },
+  { id: "sitio", label: "Mi sitio", href: "/admin/sitio", icon: "leaf", roles: ["admin"] },
   { id: "servicios", label: "Servicios", href: "/admin/servicios", icon: "check", roles: ["admin", "therapist"] },
-  { id: "multimedia", label: "Multimedia", href: "/admin/multimedia", icon: "video", roles: ["admin"] },
-  { id: "enlaces", label: "Enlaces", href: "/admin/enlaces", icon: "link", roles: ["admin"] },
-  { id: "testimonios", label: "Testimonios", href: "/admin/testimonios", icon: "heart", roles: ["admin"] },
-  { id: "menu", label: "Menú y redes", href: "/admin/menu", icon: "menu", roles: ["admin"] },
-  { id: "usuarios", label: "Usuarios y roles", href: "/admin/usuarios", icon: "user", roles: ["admin"], comingSoon: true },
-  { id: "ajustes", label: "Ajustes", href: "/admin/ajustes", icon: "shield", roles: ["admin"] },
+  { id: "agenda", label: "Agenda", href: "/admin/horarios", icon: "calendar", roles: ["admin", "therapist"] },
+  {
+    id: "contenido",
+    label: "Blog y Gratis",
+    href: "/admin/contenido",
+    icon: "book",
+    roles: ["admin", "therapist"],
+    optionalContent: true,
+  },
 ];
 
 const roleLabels: Record<RoleId, string> = {
@@ -45,29 +46,30 @@ const roleLabels: Record<RoleId, string> = {
   assistant: "Asistente",
 };
 
-type AdminIcon = React.ComponentProps<typeof Icon>["name"];
-
 export function AdminShell({
   profile,
+  clinicName,
+  showContentNav = false,
 }: {
   profile: Profile;
+  clinicName: string;
+  showContentNav?: boolean;
 }) {
   const pathname = usePathname();
   const [drawerOpen, setDrawerOpen] = useState(false);
 
   async function onSignOut() {
-    await signOut();
+    // Limpiar el almacenamiento local ANTES de `signOut()`, porque la server action redirige.
     clearStoredSession();
+    await signOut();
   }
 
-  const email = profile.email;
-  const role = profile.role;
-  // Cada rol ve solo sus módulos (el control fuerte está en las actions).
-  const visibleNav = navItems.filter((item) => item.roles.includes(role));
+  const visibleNav = NAV_ITEMS.filter(
+    (item) => item.roles.includes(profile.role) && (!item.optionalContent || showContentNav),
+  );
 
   return (
     <>
-      {/* Overlay del drawer (móvil) */}
       {drawerOpen ? (
         <div
           className="fixed inset-0 z-40 bg-ink/40 lg:hidden"
@@ -76,23 +78,23 @@ export function AdminShell({
         />
       ) : null}
 
-      {/* Sidebar / drawer */}
       <aside
         className={cn(
-          "fixed inset-y-0 left-0 z-50 flex w-60 flex-col border-r border-ink/10 bg-white transition-transform duration-200 lg:translate-x-0",
-          drawerOpen ? "translate-x-0" : "-translate-x-60",
+          "fixed inset-y-0 left-0 z-50 flex w-64 flex-col border-r border-ink/10 bg-white transition-transform duration-200 lg:translate-x-0",
+          drawerOpen ? "translate-x-0" : "-translate-x-64",
         )}
       >
-        <div className="flex h-16 items-center gap-2 border-b border-ink/10 px-5">
-          <div className="flex h-9 w-9 items-center justify-center rounded-(--radius-btn) bg-sage text-white">
+        <div className="flex h-16 items-center gap-2.5 border-b border-ink/10 px-5">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-sage text-white">
             <Icon name="leaf" className="h-5 w-5" />
           </div>
-          <span className="truncate font-display text-lg font-semibold text-ink">
-            Raíz Viva
-          </span>
+          <div className="min-w-0">
+            <p className="truncate font-display text-base font-semibold text-ink">{clinicName}</p>
+            <p className="text-xs text-ink-soft">Panel visual</p>
+          </div>
           <button
             type="button"
-            className="ml-auto h-9 w-9 flex items-center justify-center rounded-lg text-ink-soft hover:bg-mist lg:hidden"
+            className="ml-auto flex h-10 w-10 items-center justify-center rounded-lg text-ink-soft hover:bg-mist lg:hidden"
             onClick={() => setDrawerOpen(false)}
             aria-label="Cerrar menú"
           >
@@ -100,87 +102,83 @@ export function AdminShell({
           </button>
         </div>
 
-        <nav className="flex-1 overflow-y-auto px-3 py-4" aria-label="Panel de administración">
-          <ul className="flex flex-col gap-1">
-            {visibleNav.map((item) => (
-              <li key={item.id}>
-                {item.comingSoon ? (
-                  <span className="flex items-center justify-between rounded-(--radius-btn) px-3 py-2 text-sm text-ink-soft">
-                    <span className="flex items-center gap-2">
-                      <Icon name={item.icon as AdminIcon} className="h-4 w-4" />
-                      {item.label}
-                    </span>
-                    <span className="text-[10px] font-semibold uppercase tracking-wide text-terracotta/70">
-                      Próximamente
-                    </span>
-                  </span>
-                ) : (
+        <nav className="flex-1 overflow-y-auto px-3 py-5" aria-label="Panel de administración">
+          <ul className="flex flex-col gap-1.5">
+            {visibleNav.map((item) => {
+              const active =
+                item.href === "/admin"
+                  ? pathname === "/admin"
+                  : pathname === item.href || pathname.startsWith(`${item.href}/`);
+              return (
+                <li key={item.id}>
                   <Link
                     href={item.href}
                     onClick={() => setDrawerOpen(false)}
+                    aria-current={active ? "page" : undefined}
                     className={cn(
-                      "flex items-center gap-2 rounded-(--radius-btn) px-3 py-2 text-sm font-semibold transition-colors",
-                      pathname === item.href
+                      "flex min-h-11 items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-semibold no-underline transition-colors",
+                      active
                         ? "bg-sage text-white"
                         : "text-ink-soft hover:bg-mist hover:text-ink",
                     )}
                   >
-                    <Icon name={item.icon as AdminIcon} className="h-4 w-4" />
+                    <Icon name={item.icon} className="h-4 w-4 shrink-0" />
                     {item.label}
                   </Link>
-                )}
-              </li>
-            ))}
+                </li>
+              );
+            })}
           </ul>
+
+          <div className="mt-6 border-t border-ink/10 pt-5">
+            <Link
+              href="/"
+              target="_blank"
+              rel="noopener"
+              className="flex min-h-11 items-center justify-between rounded-xl border border-sage/30 bg-mist/40 px-3.5 py-2.5 text-sm font-semibold text-sage-dark no-underline transition-colors hover:bg-mist"
+            >
+              <span>Ver sitio público</span>
+              <Icon name="arrow" className="h-4 w-4" />
+            </Link>
+          </div>
         </nav>
 
-        <div className="border-t border-ink/10 p-3">
-          <div className="flex items-center gap-3 rounded-(--radius-btn) bg-mist px-3 py-2">
+        <div className="border-t border-ink/10 p-3.5">
+          <div className="flex items-center gap-3 rounded-xl bg-mist/60 px-3 py-2.5">
             <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-sage text-sm font-semibold text-white">
-              {(profile.full_name ?? email).charAt(0).toUpperCase()}
+              {(profile.full_name ?? profile.email).charAt(0).toUpperCase()}
             </div>
             <div className="min-w-0 flex-1">
               <p className="truncate text-sm font-semibold text-ink">
-                {profile.full_name ?? "Sin nombre"}
+                {profile.full_name ?? profile.email}
               </p>
-              <p className="truncate text-xs text-ink-soft">{roleLabels[role]}</p>
+              <p className="truncate text-xs text-ink-soft">{roleLabels[profile.role]}</p>
             </div>
           </div>
-          <div className="mt-2">
-            <ThemeToggle label="Modo oscuro" className="w-full justify-center" />
-          </div>
-          <button
-            type="button"
-            onClick={onSignOut}
-            className="mt-2 flex w-full items-center justify-center gap-2 rounded-(--radius-btn) border-2 border-sage/40 px-3 py-2 text-sm font-semibold text-sage transition-colors hover:border-sage hover:bg-sage/10"
-          >
-            <Icon name="close" className="h-4 w-4 rotate-180" />
-            Cerrar sesión
-          </button>
-          {role === "admin" ? (
-            <a
-              href="/admin/registro"
-              className="mt-2 block text-center text-[11px] font-medium text-ink-soft/50 transition-colors hover:text-ink-soft"
+
+          <div className="mt-2.5 flex items-center gap-2">
+            <ThemeToggle label="Tema" className="flex-1 justify-center" />
+            <button
+              type="button"
+              onClick={onSignOut}
+              className="inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-(--radius-btn) border border-ink/15 bg-white px-3 text-sm font-semibold text-ink-soft transition-colors hover:border-terracotta hover:text-terracotta-dark"
             >
-              registro
-            </a>
-          ) : null}
+              Salir
+            </button>
+          </div>
         </div>
       </aside>
 
-      {/* Barra superior (solo móvil: hamburguesa + título). En desktop la
-          sidebar siempre está visible, así que aquí no hace falta y evitamos
-          que la sidebar (z-50) solape esta barra (z-30). */}
-      <header className="fixed inset-x-0 top-0 z-30 flex h-16 items-center gap-3 border-b border-ink/10 bg-white/90 px-4 backdrop-blur lg:hidden lg:px-6">
+      <header className="fixed inset-x-0 top-0 z-30 flex h-16 items-center gap-3 border-b border-ink/10 bg-white/95 px-4 backdrop-blur lg:hidden">
         <button
           type="button"
-          className="h-9 w-9 flex items-center justify-center rounded-lg text-ink-soft hover:bg-mist lg:hidden"
+          className="flex h-11 w-11 items-center justify-center rounded-lg text-ink hover:bg-mist"
           onClick={() => setDrawerOpen(true)}
           aria-label="Abrir menú"
         >
           <Icon name="menu" className="h-5 w-5" />
         </button>
-        <p className="text-sm font-semibold text-ink">Panel de administración</p>
+        <p className="truncate font-display text-base font-semibold text-ink">{clinicName}</p>
         <ThemeToggle className="ml-auto" />
       </header>
     </>

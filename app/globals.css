@@ -29,9 +29,7 @@
 }
 
 /* ---------- Base ---------- */
-html {
-  scroll-behavior: smooth;
-}
+/* Sin scroll-behavior: smooth global para evitar conflictos/lag con GSAP ScrollTrigger */
 
 body {
   @apply bg-sand text-ink font-sans;
@@ -119,7 +117,15 @@ html.dark {
    claro. Sin estas reglas, p. ej. el footer (bg-sage + text-white) o
    los CTAs (bg-terracotta + text-ink) perderían el contraste. */
 html.dark .bg-white { background-color: #1e2823 !important; }
+html.dark .bg-white\/95 { background-color: rgba(30, 40, 35, 0.95) !important; }
 html.dark .bg-white\/90 { background-color: rgba(30, 40, 35, 0.9) !important; }
+html.dark .bg-white\/85 { background-color: rgba(30, 40, 35, 0.85) !important; }
+html.dark .bg-white\/80 { background-color: rgba(30, 40, 35, 0.82) !important; }
+html.dark .bg-white\/75 { background-color: rgba(30, 40, 35, 0.78) !important; }
+html.dark .bg-white\/70 { background-color: rgba(30, 40, 35, 0.72) !important; }
+html.dark .bg-white\/60 { background-color: rgba(30, 40, 35, 0.62) !important; }
+html.dark .bg-white\/55 { background-color: rgba(40, 53, 46, 0.45) !important; }
+html.dark .bg-white\/45 { background-color: rgba(30, 40, 35, 0.48) !important; }
 html.dark .bg-sage { background-color: #2f4a40 !important; }
 html.dark .bg-sage-dark { background-color: #3c5a4d !important; }
 html.dark .hover\:bg-sage-dark:hover { background-color: #3c5a4d !important; }

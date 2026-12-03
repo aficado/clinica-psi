@@ -5,6 +5,7 @@ import { resourceCategories } from "@/lib/data";
 import type { ArticleStatus, ResourceInput, ResourceView } from "@/lib/content";
 import { saveResource } from "@/lib/content/actions";
 import { slugify } from "@/lib/utils";
+import { InlineImageField } from "../InlineImageField";
 import { SaveBar, Sel, T, localToMs, msToLocal, ytId } from "./ui";
 
 const statusOptions: { key: string; label: string }[] = [
@@ -130,20 +131,18 @@ export function ResourceForm({
         onChange={(v) => set("video", v)}
         hint="URL o ID del video."
       />
-      <div className="grid gap-4 sm:grid-cols-2">
-        <T
-          label="Imagen de portada (opcional)"
-          value={f.poster}
-          onChange={(v) => set("poster", v)}
-          hint="Ruta /uploads/... o URL; si va vacía se usa la ilustración de la categoría."
-        />
-        <Sel
-          label="Servicio relacionado (CTA)"
-          value={f.relatedService}
-          onChange={(v) => set("relatedService", v)}
-          options={[{ key: "", label: "— Ninguno —" }, ...serviceOptions]}
-        />
-      </div>
+      <InlineImageField
+        label="Imagen de portada (opcional)"
+        value={f.poster}
+        onChange={(url) => set("poster", url)}
+        hint="Si la dejas vacía, se usa la ilustración de la categoría."
+      />
+      <Sel
+        label="Servicio relacionado (CTA)"
+        value={f.relatedService}
+        onChange={(v) => set("relatedService", v)}
+        options={[{ key: "", label: "— Ninguno —" }, ...serviceOptions]}
+      />
       <div className="grid gap-4 sm:grid-cols-2">
         <Sel label="Estado" value={f.status} onChange={(v) => set("status", v)} options={statusOptions} />
         {f.status === "programado" ? (

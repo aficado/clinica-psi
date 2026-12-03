@@ -2,8 +2,9 @@ import type { Metadata } from "next";
 import { BookingFlow } from "@/components/BookingFlow";
 import { Reveal } from "@/components/Reveal";
 import { getProfessionals } from "@/lib/professionals";
-import { getServices } from "@/lib/content";
-import { asString } from "@/lib/utils";
+import { getServices, getSiteVisualConfig } from "@/lib/content";
+import { asString, waLink } from "@/lib/utils";
+import { Button, Card } from "@/components/ui";
 
 export const metadata: Metadata = {
   title: "Agendar una cita",
@@ -23,6 +24,34 @@ export default async function AgendarPage({
   const mode = asString(params.mode);
   const pro = asString(params.pro);
   const dia = asString(params.dia);
+
+  const visual = getSiteVisualConfig();
+
+  if (!visual.sections.booking) {
+    return (
+      <div className="mx-auto w-full max-w-2xl px-4 py-14 sm:px-6">
+        <Card className="p-8 text-center">
+          <h1 className="text-3xl leading-tight">Agenda tu cita por WhatsApp</h1>
+          <p className="mt-3 text-ink-soft">
+            Actualmente coordinamos los horarios directamente por mensaje para darte atención personalizada.
+          </p>
+          <div className="mt-6 flex flex-wrap justify-center gap-3">
+            {visual.whatsappNumber ? (
+              <Button
+                href={waLink(visual.whatsappNumber, `Hola, quiero agendar una cita en ${visual.clinicName}.`)}
+                variant="primary"
+              >
+                Escribir por WhatsApp
+              </Button>
+            ) : null}
+            <Button href="/servicios" variant="ghost">
+              Ver servicios
+            </Button>
+          </div>
+        </Card>
+      </div>
+    );
+  }
 
   return (
     <div className="mx-auto w-full max-w-3xl px-4 py-10 sm:px-6">

@@ -4,16 +4,18 @@ import "./globals.css";
 import "./animations.css";
 import { SiteChrome } from "@/components/SiteChrome";
 import { clinic } from "@/lib/data";
-import { getNavItems, getSiteSettings } from "@/lib/content";
+import { getSiteSettings, getSiteVisualConfig } from "@/lib/content";
+import { buildPublicNav } from "@/lib/site-visual-core";
 import { getThemeTokens, themeToCssVars } from "@/lib/themes";
 
-// `variable` expone el stack de fuentes como variables CSS,
-// consumidas por los tokens de Tailwind (@theme en globals.css).
 const fraunces = Fraunces({ subsets: ["latin"], variable: "--font-fraunces", display: "swap" });
 const inter = Inter({ subsets: ["latin"], variable: "--font-inter", display: "swap" });
 
+export const dynamic = "force-dynamic";
+
 export const metadata: Metadata = {
-  metadataBase: new URL("https://raizviva.mx"), // TODO: dominio real
+  metadataBase: new URL("https://raizviva.mx"),
+  icons: { icon: "/favicon.svg" },
   title: {
     default: clinic.fullName,
     template: `%s · ${clinic.name}`,
@@ -24,7 +26,6 @@ export const metadata: Metadata = {
     description: clinic.tagline,
     type: "website",
     locale: "es_MX",
-    // Imagen social 1200x630 generada con `node scripts/make-og.mjs` (7.04).
     images: ["/images/og.png"],
   },
   twitter: {
@@ -36,46 +37,29 @@ export const metadata: Metadata = {
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
-  // Tokens del tema guardados en la base de datos local (R3-B, 8.05).
-  // Se inyectan como variables CSS en `:root` para aplicar la
-  // apariencia en todo el sitio. Los colores cambian al vuelo; las
-  // tipografías solo se aplican si están cargadas con next/font
-  // (Fraunces/Inter); las curadas no disponibles degradan al defecto.
   const theme = getThemeTokens();
-  // Menú de navegación y redes sociales leídos de la base de datos (8.11);
-  // se editan desde /admin/menu y bajan por props al chrome del sitio.
-  const nav = getNavItems();
+  const visual = getSiteVisualConfig();
+  const nav = buildPublicNav(visual);
   const social = getSiteSettings();
   const style = {
     ...themeToCssVars(theme),
     "--font-display": theme.font_display === "Fraunces" ? "var(--font-fraunces)" : theme.font_display,
     "--font-sans": theme.font_sans === "Inter" ? "var(--font-inter)" : theme.font_sans,
   } as React.CSSProperties;
+
   return (
-    <html lang="es-MX" style={style}>
-      {/* Marca `has-js` para que el fallback CSS (contenido visible sin
-          JavaScript) se active solo si el script no se ejecuta. */}
-      <script
-        dangerouslySetInnerHTML={{
-          __html: "document.documentElement.classList.add('has-js')",
-        }}
-      />
-      {/* Modo oscuro (8.14): aplica la clase `dark` antes del primer paint
-          según `localStorage.rv_theme` o `prefers-color-scheme` (sin flash). */}
-      <script
-        dangerouslySetInnerHTML={{
-          __html:
-            "try{var t=localStorage.getItem('rv_theme');if(t==='dark'||(!t&&window.matchMedia('(prefers-color-scheme: dark)').matches)){document.documentElement.classList.add('dark')}}catch(e){}",
-        }}
-      />
+    <html lang="es-MX" style={style} suppressHydrationWarning>
+      <head>
+        <script
+          dangerouslySetInnerHTML={{
+            __html:
+              "document.documentElement.classList.add('has-js');try{var t=localStorage.getItem('rv_theme');if(t==='dark'||(!t&&window.matchMedia('(prefers-color-scheme: dark)').matches)){document.documentElement.classList.add('dark')}}catch(e){}",
+          }}
+        />
+      </head>
       <body className={`${fraunces.variable} ${inter.variable}`}>
-        {/* Todo el chrome del sitio vive aquí dentro; `SiteChrome` decide
-            en el cliente si renderizarlo (páginas públicas) o no, cuando
-            la ruta es `/admin` (panel con su propio esqueleto). */}
-        <SiteChrome nav={nav} social={social}>
-          <main id="main" className="min-h-screen">
-            {children}
-          </main>
+        <SiteChrome nav={nav} social={social} visual={visual}>
+          {children}
         </SiteChrome>
       </body>
     </html>

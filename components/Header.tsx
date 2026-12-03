@@ -2,26 +2,37 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { clinic } from "@/lib/data";
-import type { NavItemView } from "@/lib/content";
-import { cn } from "@/lib/utils";
+import type { PublicNavLink, SiteVisualConfig } from "@/lib/site-visual-core";
+import { waLink } from "@/lib/utils";
 import { Button, Icon } from "./ui";
 import { ThemeToggle } from "./ThemeToggle";
 
-/**
- * Encabezado del sitio. El menú llega por props desde la base de datos
- * (`nav_items`, 8.11) y se edita desde /admin/menu.
- */
-export function Header({ nav }: { nav: NavItemView[] }) {
+export function Header({
+  nav,
+  visual,
+}: {
+  nav: PublicNavLink[];
+  visual: SiteVisualConfig;
+}) {
   const [open, setOpen] = useState(false);
+  const ctaHref = visual.sections.booking
+    ? "/agendar"
+    : waLink(visual.whatsappNumber, `Hola, me gustaría información sobre los servicios de ${visual.clinicName}.`);
+  const ctaLabel = visual.sections.booking ? "Agendar cita" : "WhatsApp";
 
   return (
     <>
       <header className="sticky top-0 z-40 border-b border-ink/10 bg-sand/90 backdrop-blur-md">
         <div className="mx-auto flex h-16 w-full max-w-6xl items-center justify-between gap-4 px-4 sm:h-20 sm:px-6">
-          <Link href="/" className="flex items-center gap-2 no-underline" aria-label={`${clinic.name}, ir al inicio`}>
+          <Link
+            href="/"
+            className="flex items-center gap-2 no-underline"
+            aria-label={`${visual.clinicName}, ir al inicio`}
+          >
             <Icon name="leaf" className="h-7 w-7 text-sage" />
-            <span className="font-display text-xl font-semibold sm:text-2xl">{clinic.name}</span>
+            <span className="font-display text-xl font-semibold sm:text-2xl">
+              {visual.clinicName}
+            </span>
           </Link>
 
           <nav aria-label="Navegación principal" className="hidden md:block">
@@ -41,8 +52,8 @@ export function Header({ nav }: { nav: NavItemView[] }) {
 
           <div className="flex items-center gap-2">
             <ThemeToggle />
-            <Button href="/agendar" variant="primary" className="hidden sm:inline-flex">
-              Agendar cita
+            <Button href={ctaHref} variant="primary" className="hidden sm:inline-flex">
+              {ctaLabel}
             </Button>
             <button
               type="button"
@@ -57,10 +68,6 @@ export function Header({ nav }: { nav: NavItemView[] }) {
         </div>
       </header>
 
-      {/* Menú móvil (panel a pantalla completa).
-          Vive fuera del <header> a propósito: el backdrop-filter del header
-          lo convierte en contenedor de descendientes position:fixed, lo que
-          rompería la cobertura a pantalla completa de inset-0. */}
       {open ? (
         <nav
           aria-label="Navegación móvil"
@@ -91,8 +98,8 @@ export function Header({ nav }: { nav: NavItemView[] }) {
             ))}
           </ul>
           <div className="menu-rise-in px-4 pb-8" style={{ animationDelay: `${nav.length * 40}ms` }}>
-            <Button href="/agendar" variant="primary" className="w-full" onClick={() => setOpen(false)}>
-              Agendar cita
+            <Button href={ctaHref} variant="primary" className="w-full" onClick={() => setOpen(false)}>
+              {ctaLabel}
             </Button>
           </div>
         </nav>

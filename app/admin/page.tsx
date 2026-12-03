@@ -2,183 +2,188 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { cookies } from "next/headers";
 import { getSessionProfile } from "@/lib/admin/session";
-import { Icon } from "@/components/ui";
-import { RoleGuard } from "@/components/admin/RoleGuard";
+import { getServicesAll, getSiteVisualConfig } from "@/lib/content";
+import { getProfessionals } from "@/lib/professionals";
 import { countUpcoming } from "@/lib/schedule";
+import { Icon } from "@/components/ui";
 import { cn } from "@/lib/utils";
 
 const SESSION_COOKIE = "rv_admin_session";
 
-/**
- * Dashboard del panel admin (R3-A, 8.04).
- *
- * Landing que confirma que el esqueleto del admin funciona: sesión, rol
- * (RBAC) y layout. Los módulos reales llegan en R3-B/C/D.
- *
- * TODO (Fase 3): reemplazar los "stats" de ejemplo por datos reales del
- * almacenamiento experimental (visitas, citas, ingresos) y los accesos
- * rápidos por los módulos activos.
- *
- * Redirige a `/admin/login` si no hay sesión (la sesión se valida en la
- * cookie `rv_admin_session`; el layout no puede redirigir genéricamente
- * porque el login también llega sin sesión).
- */
+export const dynamic = "force-dynamic";
+
+type IconName = React.ComponentProps<typeof Icon>["name"];
+
 export default async function DashboardPage() {
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
-  if (!getSessionProfile(token)) {
+  const profile = getSessionProfile(token);
+  if (!profile) {
     redirect("/admin/login");
   }
 
+  const visual = getSiteVisualConfig();
+  const allServices = getServicesAll();
+  const visibleServices = allServices.filter((s) => s.visible).length;
+  const activePros = getProfessionals().length;
   const upcoming = countUpcoming();
+  const activeSections = Object.values(visual.sections).filter(Boolean).length;
+  const isAdmin = profile.role === "admin";
+  const showContentNav = visual.sections.aprende || visual.sections.gratis;
 
   return (
-    <div className="mx-auto w-full max-w-4xl">
-      <div className="mb-8">
-        <h1 className="text-3xl font-semibold text-ink">Bienvenido al panel</h1>
-        <p className="mt-1.5 text-ink-soft">
-          Control de administración de Raíz Viva. Desde aquí editas contenido
-          y enlaces sin tocar código.
-        </p>
-      </div>
-
-      {/* Estado del panel */}
-      <div className="mb-8 grid gap-4 sm:grid-cols-3">
-        <StatCard
-          icon="calendar"
-          label="Agenda"
-          value={`${upcoming}`}
-          hint={upcoming === 1 ? "cita próxima confirmada" : "citas próximas confirmadas"}
-        />
-        <StatCard icon="book" label="Contenido" value="Fase 3" hint="artículos, recursos, servicios y cursos" />
-        <StatCard icon="link" label="Enlaces" value="Fase 3" hint="botones, cortos, QR y menú" />
-      </div>
-
-      {/* Accesos rápidos (módulos) */}
-      <div className="grid gap-4 sm:grid-cols-2">
-        <ModuleCard
-          icon="book"
-          title="Contenido"
-          desc="Crear y editar artículos, recursos, servicios y cursos; publicar y programar."
-          href="/admin/contenido"
-        />
-        <ModuleCard
-          icon="calendar"
-          title="Agenda"
-          desc="Ver y cancelar citas registradas; ajustar horarios por día de cada profesional."
-          href="/admin/horarios"
-        />
-        <ModuleCard
-          icon="video"
-          title="Multimedia"
-          desc="Subir y gestionar imágenes, videos y documentos."
-          href="/admin/multimedia"
-        />
-        <ModuleCard
-          icon="link"
-          title="Enlaces y QR"
-          desc="Botones del enlace único, enlaces cortos /c/ y códigos QR."
-          href="/admin/enlaces"
-        />
-        <ModuleCard
-          icon="heart"
-          title="Testimonios"
-          desc="Aprobar testimonios con consentimiento antes de publicarlos."
-          href="/admin/testimonios"
-        />
-        <ModuleCard
-          icon="menu"
-          title="Menú y redes"
-          desc="Elementos del menú del sitio y perfiles de redes sociales."
-          href="/admin/menu"
-        />
-        <ModuleCard
-          icon="shield"
-          title="Auditoría"
-          desc="Historial de cambios hechos en el panel, por actor y entidad."
-          href="/admin/auditoria"
-        />
-      </div>
-
-      {/* Solo visible para Administrador (RBAC demo) */}
-      <RoleGuard rolesPermitidos={["admin"]}>
-        <div className="mt-8 rounded-(--radius-card) border border-sage/30 bg-sage/10 px-5 py-4 text-sm text-sage-dark">
-          <div className="flex items-start gap-3">
-            <Icon name="shield" className="mt-0.5 h-5 w-5 shrink-0" />
-            <div>
-              <p className="font-semibold">Acceso de administrador</p>
-              <p className="mt-0.5 text-sm">
-                Tienes rol de administrador. Verás aquí la gestión de usuarios y
-                roles en breve (8.02).
-              </p>
-            </div>
-          </div>
+    <div className="mx-auto w-full max-w-5xl space-y-8">
+      {/* Encabezado limpio con acción principal */}
+      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-ink/10 pb-6">
+        <div>
+          <h1 className="text-3xl font-semibold text-ink">{visual.clinicName}</h1>
+          <p className="mt-1.5 text-ink-soft">
+            Controla lo que ven tus pacientes sin tocar código.
+          </p>
         </div>
-      </RoleGuard>
+        <Link
+          href="/"
+          target="_blank"
+          rel="noopener"
+          className="btn inline-flex min-h-11 items-center gap-2 rounded-(--radius-btn) bg-sage px-5 py-2.5 text-sm font-semibold text-white no-underline hover:bg-sage-dark"
+        >
+          Abrir sitio público
+          <Icon name="arrow" className="h-4 w-4" />
+        </Link>
+      </div>
+
+      {/* Métricas reales de la clínica */}
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <MetricCard
+          icon="check"
+          label="Servicios visibles"
+          value={`${visibleServices}`}
+          hint={`de ${allServices.length} en catálogo`}
+        />
+        <MetricCard
+          icon="calendar"
+          label="Citas próximas"
+          value={`${upcoming}`}
+          hint={upcoming === 1 ? "confirmada en agenda" : "confirmadas en agenda"}
+        />
+        <MetricCard
+          icon="user"
+          label="Profesionales"
+          value={`${activePros}`}
+          hint={activePros === 1 ? "activo en agenda" : "activos en agenda"}
+        />
+        <MetricCard
+          icon="leaf"
+          label="Secciones activas"
+          value={`${activeSections} / 7`}
+          hint={visual.sections.booking ? "Agenda en línea activa" : "Solo contacto WhatsApp"}
+        />
+      </div>
+
+      {/* Accesos directos reales filtrados por rol */}
+      <section aria-labelledby="accesos-h" className="space-y-4">
+        <h2 id="accesos-h" className="text-xl font-semibold text-ink">
+          ¿Qué quieres editar hoy?
+        </h2>
+        <div className="grid gap-4 sm:grid-cols-2">
+          {isAdmin ? (
+            <ActionCard
+              icon="leaf"
+              title="Mi sitio (Control visual)"
+              desc="Cambia textos de portada, fotos, paleta de colores, secciones visibles, WhatsApp, dirección, mapa y redes."
+              href="/admin/sitio"
+              accent
+            />
+          ) : null}
+          <ActionCard
+            icon="check"
+            title="Servicios"
+            desc="Agrega, edita, ordena, oculta y sube foto a cada servicio que ofrece la clínica."
+            href="/admin/servicios"
+          />
+          <ActionCard
+            icon="calendar"
+            title="Agenda y profesionales"
+            desc="Revisa próximas citas, marca sesiones completadas, bloquea días y configura quién atiende."
+            href="/admin/horarios"
+          />
+          {showContentNav ? (
+            <ActionCard
+              icon="book"
+              title="Blog y recursos gratuitos"
+              desc="Administra los artículos y ejercicios gratuitos habilitados en tu sitio."
+              href="/admin/contenido"
+            />
+          ) : null}
+        </div>
+      </section>
     </div>
   );
 }
 
-function StatCard({
+function MetricCard({
   icon,
   label,
   value,
   hint,
 }: {
-  icon: "shield" | "book" | "spark" | "video" | "link" | "calendar";
+  icon: IconName;
   label: string;
   value: string;
   hint: string;
 }) {
   return (
-    <div className="rounded-(--radius-card) bg-white px-5 py-4 shadow-[0_4px_16px_rgba(31,42,39,0.06)]">
+    <div className="rounded-(--radius-card) border border-ink/10 bg-white px-5 py-4">
       <div className="flex items-center gap-2 text-sage">
         <Icon name={icon} className="h-4 w-4" />
-        <span className="text-sm text-ink-soft">{label}</span>
+        <span className="text-sm font-medium text-ink-soft">{label}</span>
       </div>
-      <p className="mt-2 text-2xl font-semibold text-ink">{value}</p>
-      <p className="text-xs text-ink-soft">{hint}</p>
+      <p className="mt-2 font-display text-3xl font-semibold text-ink">{value}</p>
+      <p className="mt-0.5 text-xs text-ink-soft">{hint}</p>
     </div>
   );
 }
 
-function ModuleCard({
+function ActionCard({
   icon,
   title,
   desc,
-  soon,
   href,
+  accent,
 }: {
-  icon: "leaf" | "video" | "search" | "link" | "book" | "heart" | "menu" | "shield" | "calendar";
+  icon: IconName;
   title: string;
   desc: string;
-  soon?: boolean;
-  href?: string;
+  href: string;
+  accent?: boolean;
 }) {
-  const cardClass =
-    "flex items-start gap-4 rounded-(--radius-card) bg-white px-5 py-5 shadow-[0_4px_16px_rgba(31,42,39,0.06)]";
-  const content = (
-    <>
-      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-(--radius-btn) bg-sage/10 text-sage">
+  return (
+    <Link
+      href={href}
+      className={cn(
+        "group flex items-start gap-4 rounded-(--radius-card) border p-5 no-underline transition-colors",
+        accent
+          ? "border-sage/30 bg-mist/40 hover:border-sage hover:bg-mist/70"
+          : "border-ink/10 bg-white hover:border-sage/40 hover:bg-sand/40",
+      )}
+    >
+      <div
+        className={cn(
+          "flex h-11 w-11 shrink-0 items-center justify-center rounded-xl",
+          accent ? "bg-sage text-white" : "bg-mist text-sage",
+        )}
+      >
         <Icon name={icon} className="h-5 w-5" />
       </div>
-      <div className="min-w-0">
-        <div className="flex items-center gap-2">
-          <h3 className="truncate font-semibold text-ink">{title}</h3>
-          {soon ? (
-            <span className="rounded-full bg-mist px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-sage-dark">
-              Próximamente
-            </span>
-          ) : null}
+      <div className="min-w-0 flex-1">
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="font-display text-lg font-semibold text-ink">{title}</h3>
+          <Icon
+            name="arrow"
+            className="h-4 w-4 shrink-0 text-ink-soft transition-transform group-hover:translate-x-0.5 group-hover:text-sage"
+          />
         </div>
         <p className="mt-1 text-sm text-ink-soft">{desc}</p>
       </div>
-    </>
-  );
-  return href ? (
-    <Link href={href} className={cn(cardClass, "transition-colors hover:bg-sage/5")}>
-      {content}
     </Link>
-  ) : (
-    <div className={cardClass}>{content}</div>
   );
 }

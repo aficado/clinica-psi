@@ -1,94 +1,271 @@
 /* ============================================================
-   Sistema de animaciones — revelado al hacer scroll
-   Generado de cero (2026-10-16). Reemplaza a la sección de
-   animaciones que estaba en globals.css.
-   
-   - FUERZA: SIEMPRE activas. Se ignora `prefers-reduced-motion`
-     (decisión del dueño: que las animaciones se vean siempre).
-   - Entrada: fade + traslación vertical (animación CSS, no
-     transición): si el IntersectionObserver añade la clase antes
-     del primer paint, la animación se ejecuta desde su inicio.
-   - Stagger: se logra con `animation-delay` (prop `delay` en
-     <Reveal>), no con una nueva mecánica.
-   - Fallback sin JS: el contenido se ve sin animar (`.has-js`
-     controla el override en el layout).
+   Sistema de animaciones — Botánica Editorial (GPU-composited)
+   - Siempre activas por decisión del dueño (sin override de
+     prefers-reduced-motion).
+   - Fallback sin JS controlado por `html:not(.has-js)`.
+   - Curva orgánica de desaceleración: cubic-bezier(0.16, 1, 0.3, 1).
    ============================================================ */
 
-/* ---------- Estado oculto base (antes de revelar) ---------- */
-.reveal {
-  opacity: 0;
-  transform: translateY(40px);
-}
-
-.reveal-card {
-  transform: translateY(40px) scale(0.97);
-}
-
-/* ---------- Animación de entrada (siempre activa) ---------- */
-@keyframes reveal-in {
+/* ---------- 1. Secuencia orquestada de portada (Hero) ---------- */
+@keyframes hero-rise {
   from {
     opacity: 0;
-    transform: translateY(40px);
+    transform: translate3d(0, 22px, 0);
+    filter: blur(4px);
   }
   to {
     opacity: 1;
-    transform: none;
+    transform: translate3d(0, 0, 0);
+    filter: blur(0);
+  }
+}
+
+@keyframes hero-frame-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 20px, 0) scale(0.97);
+    clip-path: inset(6% 0 0 0 round 2rem);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+    clip-path: inset(0 0 0 0 round 2rem);
+  }
+}
+
+@keyframes hero-img-settle {
+  from {
+    transform: scale(1.07);
+  }
+  to {
+    transform: scale(1);
+  }
+}
+
+.hero-rise {
+  animation: hero-rise 780ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.hero-frame-in {
+  animation: hero-frame-in 900ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.hero-img-settle {
+  animation: hero-img-settle 1400ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+/* ---------- 2. Revelado al hacer scroll (<Reveal>) ---------- */
+.reveal {
+  opacity: 0;
+  transform: translate3d(0, 28px, 0);
+  will-change: transform, opacity;
+}
+
+.reveal-card {
+  transform: translate3d(0, 28px, 0) scale(0.965);
+}
+
+.reveal-image {
+  transform: translate3d(0, 22px, 0) scale(0.975);
+}
+
+.reveal-left {
+  transform: translate3d(-24px, 0, 0);
+}
+
+.reveal-right {
+  transform: translate3d(24px, 0, 0);
+}
+
+@keyframes reveal-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 28px, 0);
+    filter: blur(3px);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+    filter: blur(0);
   }
 }
 
 @keyframes reveal-card-in {
   from {
     opacity: 0;
-    transform: translateY(40px) scale(0.97);
+    transform: translate3d(0, 28px, 0) scale(0.965);
   }
   to {
     opacity: 1;
-    transform: none;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes reveal-image-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 22px, 0) scale(0.975);
+    clip-path: inset(5% 0 0 0 round 1.75rem);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+    clip-path: inset(0 0 0 0 round 1.75rem);
+  }
+}
+
+@keyframes reveal-left-in {
+  from {
+    opacity: 0;
+    transform: translate3d(-24px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes reveal-right-in {
+  from {
+    opacity: 0;
+    transform: translate3d(24px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
   }
 }
 
 .reveal.reveal-in {
-  animation: reveal-in 650ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: reveal-in 720ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 .reveal-card.reveal-in {
-  animation: reveal-card-in 650ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: reveal-card-in 680ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
-/* ---------- Sin JavaScript: nada se queda ocuto ---------- */
+.reveal-image.reveal-in {
+  animation: reveal-image-in 840ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.reveal-left.reveal-in {
+  animation: reveal-left-in 720ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.reveal-right.reveal-in {
+  animation: reveal-right-in 720ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+/* ---------- Fallback sin JavaScript ---------- */
 html:not(.has-js) .reveal,
-html:not(.has-js) .reveal-card {
+html:not(.has-js) .reveal-card,
+html:not(.has-js) .reveal-image,
+html:not(.has-js) .reveal-left,
+html:not(.has-js) .reveal-right {
   opacity: 1;
   transform: none;
+  filter: none;
+  clip-path: none;
 }
 
-/* ---------- Movimiento ambiental (decorativo) ---------- */
+/* ---------- 3. Cambio suave de filtros / pestañas ---------- */
+@keyframes filter-item-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.filter-item-in {
+  animation: filter-item-in 420ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+/* ---------- 4. Movimiento ambiental orgánico (sutil) ---------- */
 @keyframes float-soft {
   0%,
   100% {
-    transform: translateY(0);
+    transform: translate3d(0, 0, 0);
   }
   50% {
-    transform: translateY(-8px);
+    transform: translate3d(0, -7px, 0);
   }
 }
+
 @keyframes float-slow {
   0%,
   100% {
-    transform: translate3d(0, 0, 0) rotate(0deg);
+    transform: translate3d(0, 0, 0) scale(1) rotate(0deg);
   }
   50% {
-    transform: translate3d(16px, -20px, 0) rotate(2deg);
+    transform: translate3d(14px, -16px, 0) scale(1.04) rotate(2.5deg);
   }
 }
-.float-soft {
-  animation: float-soft 5s ease-in-out infinite;
-}
-.float-slow {
-  animation: float-slow 9s ease-in-out infinite;
+
+@keyframes aura-breathe {
+  0%,
+  100% {
+    opacity: 0.48;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    opacity: 0.72;
+    transform: translate3d(-10px, 12px, 0) scale(1.07);
+  }
 }
 
-/* ---------- Menú móvil: entrada al abrir (se repite en cada apertura) ---------- */
+.float-soft {
+  animation: float-soft 5.5s ease-in-out infinite;
+}
+
+.float-slow {
+  animation: float-slow 11s ease-in-out infinite;
+}
+
+.aura-breathe {
+  animation: aura-breathe 9s ease-in-out infinite;
+}
+
+/* ---------- 5. Micro-interacciones táctiles ---------- */
+.btn-sheen {
+  position: relative;
+  overflow: hidden;
+}
+
+.btn-sheen::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    110deg,
+    transparent 20%,
+    rgba(255, 255, 255, 0.26) 50%,
+    transparent 80%
+  );
+  transform: translateX(-125%);
+  transition: transform 650ms cubic-bezier(0.16, 1, 0.3, 1);
+  pointer-events: none;
+}
+
+.btn-sheen:hover::after {
+  transform: translateX(125%);
+}
+
+.card-editorial {
+  transition:
+    transform 360ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 360ms cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 260ms ease;
+}
+
+.card-editorial:hover {
+  transform: translate3d(0, -5px, 0);
+}
+
+/* ---------- 6. Menú móvil ---------- */
 @keyframes menu-fade-in {
   from {
     opacity: 0;
@@ -104,5 +281,5 @@ html:not(.has-js) .reveal-card {
   animation: menu-fade-in 200ms ease both;
 }
 .menu-rise-in {
-  animation: menu-rise-in 450ms ease both;
+  animation: menu-rise-in 450ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }

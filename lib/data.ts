@@ -19,6 +19,8 @@ export interface Service {
   whatToExpect: string;
   faq: { q: string; a: string }[];
   relatedResource?: string; // slug de recurso gratuito relacionado
+  image?: string; // URL /uploads/... o imagen del servicio
+  price?: string; // texto opcional de precio (ej. "$800 MXN" o vacío)
 }
 
 export const serviceCategories = [
@@ -107,6 +109,43 @@ export const services: Service[] = [
     relatedResource: "estiramientos-cuello",
   },
   {
+    slug: "masaje-descontracturante",
+    name: "Masaje descontracturante profundo",
+    category: "masajes",
+    duration: 60,
+    buffer: 15,
+    modalities: ["presencial"],
+    description:
+      "Trabajo localizado de tejido profundo enfocado en cuello, hombros, zona dorsal y lumbar para liberar contracturas persistentes.",
+    forWho:
+      "Quienes pasan muchas horas frente a la computadora, cargan tensión acumulada o presentan rigidez muscular frecuente.",
+    whatToExpect:
+      "Sesión de 60 minutos con presión progresiva, liberación miofascial y recomendaciones breves de estiramiento en casa.",
+    faq: [
+      { q: "¿Es recomendable si tengo dolor agudo?", a: "Se evalúa tu zona de molestia antes de comenzar para modular la intensidad y evitar sobrecarga." },
+      { q: "¿Con qué frecuencia se sugiere?", a: "Cada 2 a 4 semanas en mantenimiento, o semanalmente durante fases de tensión intensa." },
+    ],
+    relatedResource: "estiramientos-cuello",
+  },
+  {
+    slug: "masaje-relajante-antiestres",
+    name: "Masaje relajante antiestrés",
+    category: "masajes",
+    duration: 50,
+    buffer: 15,
+    modalities: ["presencial"],
+    description:
+      "Maniobras rítmicas, suaves y envolventes diseñadas para calmar el sistema nervioso, reducir fatiga mental y favorecer el descanso.",
+    forWho:
+      "Personas con agotamiento emocional, insomnio ligero o estrés sostenido que necesitan desacelerar cuerpo y mente.",
+    whatToExpect:
+      "Sesión de 50 minutos en cabina tranquila con ritmo pausado, aceites neutros y enfoque en respiración y relajación general.",
+    faq: [
+      { q: "¿Qué diferencia tiene con el descontracturante?", a: "Aquí la presión es suave a media y busca calma sistémica más que deshacer nudos profundos." },
+    ],
+    relatedResource: "respiracion-478",
+  },
+  {
     slug: "medicina-china",
     name: "Acupuntura y TENS",
     category: "medicina-china",
@@ -127,6 +166,42 @@ export const services: Service[] = [
     relatedResource: "respiracion-diafragmatica",
   },
   {
+    slug: "ventosas-moxibustion",
+    name: "Ventosas y moxibustión terapéutica",
+    category: "medicina-china",
+    duration: 45,
+    buffer: 15,
+    modalities: ["presencial"],
+    description:
+      "Terapia tradicional con ventosas y calor terapéutico (moxa) para activar la circulación local, aliviar rigidez y reconfortar zonas fatigadas.",
+    forWho:
+      "Personas con tensión dorsal, frío persistente en extremidades, fatiga muscular o sobrecarga deportiva.",
+    whatToExpect:
+      "Sesión de 45 minutos tras valoración breve. Las ventosas pueden dejar marcas temporales sin dolor que desaparecen en pocos días.",
+    faq: [
+      { q: "¿Las ventosas duelen?", a: "Se percibe una succión firme pero controlada; siempre se ajusta a tu comodidad." },
+    ],
+    relatedResource: "estiramientos-cuello",
+  },
+  {
+    slug: "acupuntura-estres-sueno",
+    name: "Acupuntura para estrés e insomnio",
+    category: "medicina-china",
+    duration: 50,
+    buffer: 15,
+    modalities: ["presencial"],
+    description:
+      "Protocolo suave de acupuntura orientado a regular el descanso nocturno, bajar la agitación mental y acompañar periodos de ansiedad.",
+    forWho:
+      "Personas con dificultad para conciliar o mantener el sueño, mente acelerada o cansancio que no mejora al despertar.",
+    whatToExpect:
+      "Sesión de 50 minutos en ambiente sereno: breve valoración de hábitos de sueño y reposo de 25-30 minutos con estimulación sutil.",
+    faq: [
+      { q: "¿Puedo combinarla con terapia psicológica?", a: "Sí, es un complemento habitual y seguro que apoya la regulación física del estrés." },
+    ],
+    relatedResource: "respiracion-478",
+  },
+  {
     slug: "nutricion",
     name: "Nutrición y bienestar",
     category: "nutricion",
@@ -144,6 +219,42 @@ export const services: Service[] = [
       { q: "¿Puede ser en línea?", a: "Sí, y funciona muy bien para seguimiento y ajustes de hábitos." },
     ],
     relatedResource: "caminata-consciente",
+  },
+  {
+    slug: "nutricion-digestiva",
+    name: "Nutrición digestiva y energía",
+    category: "nutricion",
+    duration: 45,
+    buffer: 10,
+    modalities: ["presencial", "enlinea"],
+    description:
+      "Evaluación alimentaria enfocada en inflamación abdominal, digestión pesada y estabilidad de energía a lo largo del día.",
+    forWho:
+      "Personas con malestar digestivo recurrente, bajones de energía por la tarde o que desean ordenar horarios y combinaciones de comida.",
+    whatToExpect:
+      "Sesión de 45 minutos con revisión de síntomas, diario alimentario y ajustes prácticos compatibles con tu rutina laboral.",
+    faq: [
+      { q: "¿Necesito estudios de laboratorio previos?", a: "No son obligatorios para iniciar; si ya tienes análisis recientes puedes traerlos." },
+    ],
+    relatedResource: "caminata-consciente",
+  },
+  {
+    slug: "nutricion-habitos-conscientes",
+    name: "Hábitos y relación con la comida",
+    category: "nutricion",
+    duration: 45,
+    buffer: 10,
+    modalities: ["presencial", "enlinea"],
+    description:
+      "Acompañamiento compasivo para dejar el ciclo de dietas restrictivas, reconocer señales de hambre y construir una alimentación sin culpa.",
+    forWho:
+      "Personas que comen por ansiedad o cansancio, han probado múltiples dietas estrictas o buscan paz al alimentarse.",
+    whatToExpect:
+      "Sesión de 45 minutos centrada en alimentación consciente, organización flexible de comidas y herramientas para el día a día.",
+    faq: [
+      { q: "¿Me van a pesar en cada consulta?", a: "Solo si tú lo decides y aporta a tus objetivos; nunca es obligatorio." },
+    ],
+    relatedResource: "meditacion-gratitud",
   },
 ];
 
@@ -165,7 +276,14 @@ export const professionals: Professional[] = [
     id: "dra",
     name: "Dra. Mariana Solís", // TODO
     role: "Psicóloga clínica — cédula profesional [TODO]",
-    services: ["terapia-individual", "terapia-pareja", "terapia-familiar", "nutricion"],
+    services: [
+      "terapia-individual",
+      "terapia-pareja",
+      "terapia-familiar",
+      "nutricion",
+      "nutricion-digestiva",
+      "nutricion-habitos-conscientes",
+    ],
     modalities: ["presencial", "enlinea"],
     days: [1, 2, 3, 4, 5],
     open: 9,
@@ -175,7 +293,14 @@ export const professionals: Professional[] = [
     id: "lic",
     name: "Lic. Jorge Aranda", // TODO
     role: "Terapeuta de masaje y medicina china",
-    services: ["masaje-terapeutico", "medicina-china"],
+    services: [
+      "masaje-terapeutico",
+      "masaje-descontracturante",
+      "masaje-relajante-antiestres",
+      "medicina-china",
+      "ventosas-moxibustion",
+      "acupuntura-estres-sueno",
+    ],
     modalities: ["presencial"],
     days: [1, 2, 3, 4, 5, 6],
     open: 9,

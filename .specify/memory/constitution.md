@@ -1,50 +1,21 @@
-# [PROJECT_NAME] Constitution
-<!-- Example: Spec Constitution, TaskFlow Constitution, etc. -->
+# Clínica Bienestar (Raíz Viva) — Constitución del Proyecto
 
-## Core Principles
+## Principios Fundamentales
 
-### [PRINCIPLE_1_NAME]
-<!-- Example: I. Library-First -->
-[PRINCIPLE_1_DESCRIPTION]
-<!-- Example: Every feature starts as a standalone library; Libraries must be self-contained, independently testable, documented; Clear purpose required - no organizational-only libraries -->
+### I. Valor primero, cero relleno
+Cada módulo, pantalla y botón debe servir directamente a presentar los servicios de la clínica, facilitar el contacto/reserva o dar control visual real sin código. No se incluyen módulos "Próximamente", métricas falsas ni herramientas desconectadas de la web pública.
 
-### [PRINCIPLE_2_NAME]
-<!-- Example: II. CLI Interface -->
-[PRINCIPLE_2_DESCRIPTION]
-<!-- Example: Every library exposes functionality via CLI; Text in/out protocol: stdin/args → stdout, errors → stderr; Support JSON + human-readable formats -->
+### II. Control visual no técnico (una sola fuente de verdad)
+Toda información visible para el paciente (identidad, portada, secciones activas, servicios con foto, datos de contacto, mapa y agenda) debe editarse desde un único lugar en el panel administrativo, con vista previa inmediata y sin necesidad de tocar código ni duplicar formularios.
 
-### [PRINCIPLE_3_NAME]
-<!-- Example: III. Test-First (NON-NEGOTIABLE) -->
-[PRINCIPLE_3_DESCRIPTION]
-<!-- Example: TDD mandatory: Tests written → User approved → Tests fail → Then implement; Red-Green-Refactor cycle strictly enforced -->
+### III. Diseño sereno, editorial y accesible (WCAG 2.2 AA)
+La interfaz pública y administrativa sigue estándares de claridad visual: contraste AA verificado en modo claro y oscuro, objetivos táctiles ≥ 44 px, etiquetas visibles en todos los formularios, voz activa en botones y mensajes de error accionables.
 
-### [PRINCIPLE_4_NAME]
-<!-- Example: IV. Integration Testing -->
-[PRINCIPLE_4_DESCRIPTION]
-<!-- Example: Focus areas requiring integration tests: New library contract tests, Contract changes, Inter-service communication, Shared schemas -->
+### IV. Integridad de datos y seguridad base
+Toda mutación pasa por server actions con validación de sesión y permisos en servidor. La base de datos SQLite (`node:sqlite`) debe inicializarse limpiamente desde cero, operar con `WAL` y `busy_timeout`, garantizar cero dobles reservas por índice único parcial (`ux_appt_slot`) y validar archivos subidos sin permitir SVG ejecutables.
 
-### [PRINCIPLE_5_NAME]
-<!-- Example: V. Observability, VI. Versioning & Breaking Changes, VII. Simplicity -->
-[PRINCIPLE_5_DESCRIPTION]
-<!-- Example: Text I/O ensures debuggability; Structured logging required; Or: MAJOR.MINOR.BUILD format; Or: Start simple, YAGNI principles -->
+## Gobernanza
 
-## [SECTION_2_NAME]
-<!-- Example: Additional Constraints, Security Requirements, Performance Standards, etc. -->
+Esta constitución rige las decisiones de diseño, alcance y código del proyecto. Cualquier nueva funcionalidad propuesta debe justificar qué resultado del Mapa de Impacto impulsa antes de añadir complejidad al panel.
 
-[SECTION_2_CONTENT]
-<!-- Example: Technology stack requirements, compliance standards, deployment policies, etc. -->
-
-## [SECTION_3_NAME]
-<!-- Example: Development Workflow, Review Process, Quality Gates, etc. -->
-
-[SECTION_3_CONTENT]
-<!-- Example: Code review requirements, testing gates, deployment approval process, etc. -->
-
-## Governance
-<!-- Example: Constitution supersedes all other practices; Amendments require documentation, approval, migration plan -->
-
-[GOVERNANCE_RULES]
-<!-- Example: All PRs/reviews must verify compliance; Complexity must be justified; Use [GUIDANCE_FILE] for runtime development guidance -->
-
-**Version**: [CONSTITUTION_VERSION] | **Ratified**: [RATIFICATION_DATE] | **Last Amended**: [LAST_AMENDED_DATE]
-<!-- Example: Version: 2.1.1 | Ratified: 2025-06-13 | Last Amended: 2025-07-16 -->
+**Versión**: 1.0.0 | **Ratificada**: 2026-12-02 | **Última actualización**: 2026-12-02

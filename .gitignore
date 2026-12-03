@@ -10,11 +10,12 @@ build/
 .env.local
 .env.*.local
 
-# Base de datos SQLite local (runtime, no fuente)
+# Base de datos SQLite local y archivos subidos en runtime (no fuente)
 data/*.db*
 *.db
 *.db-wal
 *.db-shm
+public/uploads/rv-*
 
 # Logs del servidor y pruebas
 *.log

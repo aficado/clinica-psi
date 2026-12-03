@@ -13,6 +13,7 @@ import type {
 } from "@/lib/schedule";
 import {
   adminCancelAppointment,
+  adminCompleteAppointment,
   blockDayAction,
   blockDaysAction,
   deleteAvailabilityRule,
@@ -65,6 +66,7 @@ export function ScheduleManager({
   yearDays,
   exceptions,
   previews = {},
+  forcedTab,
 }: {
   rules: RuleView[];
   appointments: AppointmentView[];
@@ -77,9 +79,11 @@ export function ScheduleManager({
   exceptions: ExceptionView[];
   /** PB-3: URL base de `/agendar` por profesional, para "ver cómo lo ve el paciente". */
   previews?: Record<string, string>;
+  forcedTab?: "agenda" | "calendario";
 }) {
   const router = useRouter();
-  const [tab, setTab] = useState<Tab>(initialTab);
+  const [internalTab, setTab] = useState<Tab>(initialTab);
+  const tab: Tab = forcedTab ?? internalTab;
   const [msg, setMsg] = useState<Msg>(null);
   const [armed, setArmed] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -395,14 +399,30 @@ export function ScheduleManager({
     router.refresh();
   }
 
+  async function completeAppt(token: string) {
+    setBusy(true);
+    setMsg(null);
+    try {
+      const res = await adminCompleteAppointment(token);
+      if (res.ok) {
+        setMsg({ kind: "ok", text: "Cita marcada como completada." });
+        router.refresh();
+      } else {
+        setMsg({ kind: "err", text: res.error });
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <div>
+      {!forcedTab ? (
       <div role="tablist" aria-label="Secciones de la agenda" className="flex flex-wrap gap-2">
         {(
           [
             ["agenda", `Citas (${upcoming.length} próximas)`],
-            ["horarios", "Horarios por día"],
-            ["calendario", "Calendario anual"],
+            ["calendario", "Calendario y bloqueos"],
           ] as const
         ).map(([id, label]) => (
           <button
@@ -426,6 +446,7 @@ export function ScheduleManager({
           </button>
         ))}
       </div>
+      ) : null}
 
       {msg ? (
         <p
@@ -474,7 +495,10 @@ export function ScheduleManager({
                       </p>
                       {a.note ? <p className="mt-1 text-sm text-ink-soft">Nota: {a.note}</p> : null}
                       <p className="mt-1 font-mono text-xs text-ink-soft">{a.token}</p>
-                      <div className="mt-3">
+                      <div className="mt-3 flex flex-wrap gap-2">
+                        <Button variant="secondary" onClick={() => completeAppt(a.token)} disabled={busy}>
+                          Marcar completada
+                        </Button>
                         {armed === a.token ? (
                           <Button variant="primary" onClick={() => cancelAppt(a.token)} disabled={busy}>
                             Sí, cancelar esta cita
@@ -505,10 +529,14 @@ export function ScheduleManager({
                     <span
                       className={cn(
                         "rounded-full px-2 py-0.5 text-xs font-semibold",
-                        a.status === "cancelada" ? "bg-terracotta/15 text-terracotta-dark" : "bg-mist",
+                        a.status === "cancelada"
+                          ? "bg-terracotta/15 text-terracotta-dark"
+                          : a.status === "completada"
+                            ? "bg-sage/15 text-sage-dark"
+                            : "bg-mist",
                       )}
                     >
-                      {a.status === "cancelada" ? "cancelada" : "pasada"}
+                      {a.status === "cancelada" ? "cancelada" : a.status === "completada" ? "completada" : "pasada"}
                     </span>
                   </li>
                 ))}

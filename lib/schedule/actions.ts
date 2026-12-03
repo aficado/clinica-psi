@@ -26,6 +26,7 @@ import { isoLocal } from "@/lib/schedule";
 import {
   blockDay,
   cancelAppointment,
+  completeAppointment,
   createAppointment,
   deleteException,
   deleteRule,
@@ -190,6 +191,20 @@ export async function adminCancelAppointment(token: string): Promise<Result> {
   if (res.ok) {
     logAudit(guard.actor, "cita.cancelar-admin", "appointment", token);
     revalidatePath("/admin/horarios");
+    revalidatePath("/admin");
+  }
+  return res;
+}
+
+/** Marca una cita confirmada como completada desde el panel. */
+export async function adminCompleteAppointment(token: string): Promise<Result> {
+  const guard = await guardSchedule();
+  if (!guard.ok) return { ok: false, error: guard.error };
+  const res = completeAppointment(token);
+  if (res.ok) {
+    logAudit(guard.actor, "cita.completar-admin", "appointment", token);
+    revalidatePath("/admin/horarios");
+    revalidatePath("/admin");
   }
   return res;
 }

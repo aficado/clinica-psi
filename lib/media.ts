@@ -32,8 +32,14 @@ export const ALLOWED_IMAGE_MIME = [
   "image/png",
   "image/webp",
   "image/gif",
-  "image/svg+xml",
 ];
+
+const MIME_TO_EXT: Record<string, string> = {
+  "image/jpeg": ".jpg",
+  "image/png": ".png",
+  "image/webp": ".webp",
+  "image/gif": ".gif",
+};
 
 /** Directorio donde se guardan las subidas dentro de `public/`. */
 export const UPLOAD_DIR = join(process.cwd(), "public", "uploads");
@@ -79,9 +85,9 @@ export function validateVideoUrl(url: string): VideoUrlResult {
       const embed = parsed.pathname.match(/\/embed\/([A-Za-z0-9_-]{1,12})$/);
       if (embed) return okVideo("youtube", embed[1]);
     }
-    // Vimeo: vimeo.com/<id>
+    // Vimeo: vimeo.com/<id> o player.vimeo.com/video/<id>
     if (parsed.hostname === "player.vimeo.com" || parsed.hostname === "www.vimeo.com" || parsed.hostname === "vimeo.com") {
-      const id = parsed.pathname.match(/\/video\/?([0-9]{3,})$/)?.[1];
+      const id = parsed.pathname.match(/(?:\/video)?\/([0-9]{3,})\/?$/)?.[1];
       if (id) return okVideo("vimeo", id);
     }
   } catch {
@@ -144,8 +150,9 @@ export async function saveUploadedFile(
   id: string,
 ): Promise<string> {
   ensureUploadDir();
-  const safeName = `${id}${extname(file.name).slice(0, 8)}`.replace(/[^A-Za-z0-9._-]/g, "");
-  const fileName = `rv-${id}-${safeName}`;
+  const ext = MIME_TO_EXT[file.type] ?? extname(file.name).toLowerCase().replace(/[^.a-z0-9]/g, "").slice(0, 6) ?? ".jpg";
+  const safeId = id.replace(/[^A-Za-z0-9_-]/g, "");
+  const fileName = `rv-${safeId}${ext}`;
   const buffer = Buffer.from(await file.arrayBuffer());
   writeFileSync(join(UPLOAD_DIR, fileName), buffer);
   return `/uploads/${fileName}`;

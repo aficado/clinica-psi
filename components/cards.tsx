@@ -22,7 +22,7 @@ export function ResourceCard({ r }: { r: FreeResource }) {
     <Card className="flex flex-col overflow-hidden">
       <Link href={`/gratis/${r.slug}`} className="block" aria-label={`Ver recurso: ${r.title}`}>
         <img
-          src={posterSrc(r.category)}
+          src={r.poster || posterSrc(r.category)}
           alt=""
           width={640}
           height={360}
@@ -87,30 +87,49 @@ export function ArticleCard({ a }: { a: Article }) {
 
 export function ServiceCard({ s }: { s: Service }) {
   return (
-    <Card className="flex flex-col gap-3 p-6">
-      <Chip>{categoryLabel(serviceCategories, s.category)}</Chip>
-      <h3 className="text-xl leading-snug">
-        <Link href={`/servicios/${s.slug}`} className="no-underline transition-colors hover:text-sage">
-          {s.name}
+    <Card className="flex flex-col overflow-hidden">
+      {s.image ? (
+        <Link href={`/servicios/${s.slug}`} className="block" aria-label={`Ver servicio: ${s.name}`}>
+          <img
+            src={s.image}
+            alt={s.name}
+            width={640}
+            height={400}
+            loading="lazy"
+            className="aspect-[16/10] w-full object-cover"
+          />
         </Link>
-      </h3>
-      <p className="line-clamp-3 text-ink-soft">{s.description}</p>
-      <div className="flex flex-wrap items-center gap-2 text-sm text-ink-soft">
-        <span className="inline-flex items-center gap-1">
-          <Icon name="clock" className="h-4 w-4" />
-          {s.duration} min
-        </span>
-        {s.modalities.map((m) => (
-          <Chip key={m}>{m === "enlinea" ? "En línea" : "Presencial"}</Chip>
-        ))}
-      </div>
-      <div className="mt-auto flex flex-wrap gap-2">
-        <Button href={`/servicios/${s.slug}`} variant="ghost" className="px-4">
-          Ver detalle
-        </Button>
-        <Button href={`/agendar?service=${s.slug}`} variant="primary" className="px-4">
-          Agendar
-        </Button>
+      ) : null}
+      <div className="flex flex-1 flex-col gap-3 p-6">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <Chip>{categoryLabel(serviceCategories, s.category)}</Chip>
+          {s.price ? (
+            <span className="text-sm font-semibold text-sage-dark">{s.price}</span>
+          ) : null}
+        </div>
+        <h3 className="text-xl leading-snug">
+          <Link href={`/servicios/${s.slug}`} className="no-underline transition-colors hover:text-sage">
+            {s.name}
+          </Link>
+        </h3>
+        <p className="line-clamp-3 text-ink-soft">{s.description}</p>
+        <div className="flex flex-wrap items-center gap-2 text-sm text-ink-soft">
+          <span className="inline-flex items-center gap-1">
+            <Icon name="clock" className="h-4 w-4" />
+            {s.duration} min
+          </span>
+          {s.modalities.map((m) => (
+            <Chip key={m}>{m === "enlinea" ? "En línea" : "Presencial"}</Chip>
+          ))}
+        </div>
+        <div className="mt-auto flex flex-wrap gap-2 pt-2">
+          <Button href={`/servicios/${s.slug}`} variant="ghost" className="px-4">
+            Ver detalle
+          </Button>
+          <Button href={`/agendar?service=${s.slug}`} variant="primary" className="px-4">
+            Agendar
+          </Button>
+        </div>
       </div>
     </Card>
   );

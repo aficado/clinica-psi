@@ -16,7 +16,7 @@ import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { getSessionProfile } from "@/lib/admin/session";
 import { logAudit } from "@/lib/audit";
-import { canManageMedia } from "@/lib/rbac";
+import { canEditContent } from "@/lib/rbac";
 import {
   ALLOWED_IMAGE_MIME,
   MAX_UPLOAD_BYTES,
@@ -29,11 +29,11 @@ const SESSION_COOKIE = "rv_admin_session";
 
 /** POST /api/media/upload — guarda una imagen subida. */
 export async function POST(request: Request) {
-  // RBAC: solo el Administrador puede subir medios.
+  // RBAC: administrador y terapeuta pueden subir imágenes desde los editores.
   const token = (await cookies()).get(SESSION_COOKIE)?.value ?? null;
   const profile = getSessionProfile(token);
-  if (!profile || !canManageMedia(profile.role)) {
-    return NextResponse.json({ error: "No tienes permisos para subir medios." }, { status: 403 });
+  if (!profile || !canEditContent(profile.role)) {
+    return NextResponse.json({ error: "No tienes permisos para subir imágenes." }, { status: 403 });
   }
 
   let formData: FormData;
@@ -46,7 +46,7 @@ export async function POST(request: Request) {
   const file = formData.get("file");
   if (!(file instanceof File) || !file.name) {
     return NextResponse.json(
-      { error: "No se pudo leer el archivo. Prueba con una imagen (JPEG, PNG, WEBP, GIF o SVG)." },
+      { error: "No se pudo leer el archivo. Sube una imagen JPG, PNG, WEBP o GIF." },
       { status: 400 },
     );
   }
@@ -54,7 +54,7 @@ export async function POST(request: Request) {
   const mime = file.type || mimeFromName(file.name);
   if (!ALLOWED_IMAGE_MIME.includes(mime)) {
     return NextResponse.json(
-      { error: "Ese tipo de archivo no es válido. Sube una imagen (JPEG, PNG, WEBP, GIF o SVG)." },
+      { error: "Formato no permitido. Usa una imagen JPG, PNG, WEBP o GIF." },
       { status: 415 },
     );
   }
@@ -91,7 +91,7 @@ export async function POST(request: Request) {
   });
 }
 
-/** Deduce el MIME del nombre si el navegador no lo envía. */
+/** Deduce el MIME del nombre si el navegador no lo envía (nunca cae a jpeg por defecto). */
 function mimeFromName(name: string): string {
   const ext = name.split(".").pop()?.toLowerCase();
   switch (ext) {
@@ -101,11 +101,10 @@ function mimeFromName(name: string): string {
       return "image/webp";
     case "gif":
       return "image/gif";
-    case "svg":
-      return "image/svg+xml";
     case "jpg":
     case "jpeg":
-    default:
       return "image/jpeg";
+    default:
+      return "";
   }
 }

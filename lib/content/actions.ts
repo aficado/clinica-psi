@@ -45,10 +45,12 @@ import {
   saveResource as saveResourceRow,
   saveService as saveServiceRow,
   saveShortLink as saveShortLinkRow,
+  saveSiteVisualConfig as saveSiteVisualConfigRow,
   saveSocials as saveSocialsRow,
   saveTestimonial as saveTestimonialRow,
   setArticleStatus as setArticleStatusRow,
   setResourceStatus as setResourceStatusRow,
+  setServiceVisible as setServiceVisibleRow,
   softDeleteById,
   softDeleteBySlug,
   type ArticleInput,
@@ -60,6 +62,9 @@ import {
   type ServiceInput,
   type TestimonialInput,
 } from "@/lib/content";
+
+import { saveThemeTokens } from "@/lib/themes";
+import { THEME_PRESETS, type SiteVisualConfig } from "@/lib/site-visual-core";
 
 const SESSION_COOKIE = "rv_admin_session";
 
@@ -201,7 +206,18 @@ export async function saveService(input: ServiceInput): Promise<SaveResult> {
   const res = saveServiceRow(input);
   if (!res.ok) return res;
   logAudit(p, existed ? "servicio.actualizar" : "servicio.crear", "servicio", input.slug);
-  invalidate("/", "/servicios", `/servicios/${input.slug}`, "/agendar", "/sitemap.xml");
+  invalidate("/", "/servicios", `/servicios/${input.slug}`, "/agendar", "/admin/servicios", "/admin", "/sitemap.xml");
+  return res;
+}
+
+/** Muestra u oculta un servicio con un clic desde `/admin/servicios`. */
+export async function toggleServiceVisible(slug: string, visible: boolean): Promise<SaveResult> {
+  const p = await currentProfile();
+  if (!canEditContent(p.role)) return NOT_ALLOWED;
+  const res = setServiceVisibleRow(slug, visible);
+  if (!res.ok) return res;
+  logAudit(p, "servicio.visibilidad", "servicio", slug, visible ? "visible" : "oculto");
+  invalidate("/", "/servicios", `/servicios/${slug}`, "/agendar", "/admin/servicios", "/admin", "/sitemap.xml");
   return res;
 }
 
@@ -501,6 +517,53 @@ export async function saveBooking(input: {
     "current",
     `cutoff=${input.cancelCutoffHours}h ventana=${input.bookingWindowDays}d zona=${input.timeZone}`,
   );
-  invalidate("/", "/agendar");
+  invalidate("/", "/agendar", "/admin/horarios");
   return res;
+}
+
+/**
+ * Control visual del sitio (`/admin/sitio`): guarda identidad, secciones,
+ * portada, sobre nosotros, testimonios, contacto, mapa, redes y paleta curada.
+ */
+export async function saveSiteVisual(input: {
+  visual: SiteVisualConfig;
+  socials?: { instagram: string; facebook: string };
+  map?: { mapType: string; mapQuery: string; mapUrl: string };
+  themePresetId?: string;
+}): Promise<SaveResult> {
+  const p = await currentProfile();
+  if (!canAdmin(p.role)) return NOT_ALLOWED;
+
+  const visRes = saveSiteVisualConfigRow(input.visual);
+  if (!visRes.ok) return visRes;
+
+  if (input.socials) {
+    const socRes = saveSocialsRow(input.socials);
+    if (!socRes.ok) return socRes;
+  }
+  if (input.map) {
+    const mapRes = saveMapSettingsRow(input.map);
+    if (!mapRes.ok) return mapRes;
+  }
+  if (input.themePresetId) {
+    const preset = THEME_PRESETS.find((t) => t.id === input.themePresetId);
+    if (preset) {
+      const thRes = await saveThemeTokens(
+        {
+          primary_color: preset.primary_color,
+          accent_color: preset.accent_color,
+          background_color: preset.background_color,
+          text_color: preset.text_color,
+          text_soft_color: preset.text_soft_color,
+        },
+        p.role,
+      );
+      if (thRes.error) return { ok: false, error: thRes.error };
+    }
+  }
+
+  logAudit(p, "sitio.visual", "sitio", "current", input.visual.clinicName);
+  invalidateLayout();
+  invalidate("/", "/servicios", "/nosotros", "/contacto", "/agendar", "/admin", "/admin/sitio");
+  return { ok: true };
 }

@@ -107,7 +107,9 @@ export async function restoreMedia(id: string): Promise<{ error?: string; restor
   return { restored: true };
 }
 
-/** Lista los medios (para la UI). */
+/** Lista los medios (para la UI). Requiere sesión de administrador. */
 export async function listMedia(): Promise<ReturnType<typeof mediaToView>[]> {
+  const guard = await requireAdmin();
+  if (guard.error) return [];
   return listMediaAssets().map(mediaToView);
 }

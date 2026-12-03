@@ -49,11 +49,11 @@ interface ProfessionalInput {
 }
 
 /** Validación común de un alta/edición; devuelve error o null. */
-function validate(input: ProfessionalInput, id: string | null): string | null {
-  if (!id && input.name.trim().length < 3)
-    return "El nombre del profesional es demasiado corto.";
-  if (input.open < 0 || input.open > 23 || input.close < 1 || input.close > 24)
-    return "El horario de apertura y cierre deben ser horas válidas (0–23 / 1–24).";
+function validate(input: ProfessionalInput): string | null {
+  if (input.name.trim().length < 3)
+    return "El nombre del profesional es demasiado corto (mínimo 3 letras).";
+  if (input.open < 0 || input.open > 23 || input.close < 0 || input.close > 23)
+    return "El horario de apertura y cierre deben ser horas válidas (0–23).";
   const mods = input.modalities.filter((m) => m === "presencial" || m === "enlinea");
   if (mods.length === 0)
     return "Marca al menos una modalidad: presencial, en línea o ambas.";
@@ -63,8 +63,18 @@ function validate(input: ProfessionalInput, id: string | null): string | null {
     return "Marca al menos un día de atención (el profesional sin días no aparece en la agenda).";
   if (input.days.some((d) => d < 1 || d > 6))
     return "Los días válidos son 1 (lunes) a 6 (sábado). El domingo no es atendido por ahora.";
-  if (input.days.includes(6) && !input.saturday)
-    return "El horario del sábado también hay que definirlo (abre y cierra).";
+  if (input.days.includes(6)) {
+    if (!input.saturday) return "El horario del sábado también hay que definirlo (abre y cierra).";
+    if (
+      input.saturday.open < 0 ||
+      input.saturday.open > 23 ||
+      input.saturday.close < 0 ||
+      input.saturday.close > 23 ||
+      input.saturday.open >= input.saturday.close
+    ) {
+      return "El horario del sábado debe estar entre 0 y 23, con apertura menor a cierre.";
+    }
+  }
   if (input.services.length === 0)
     return "Marca al menos un servicio que atiende el profesional.";
   return null;
@@ -86,7 +96,7 @@ export async function saveProfessional(
 
   const existing = id ? getProfessionalById(id) : null;
   if (id && !existing) return { ok: false, error: "Ese profesional ya no existe." };
-  const err = validate(input, existing?.id ?? null);
+  const err = validate(input);
   if (err) return { ok: false, error: err };
 
   const proId = existing?.id ?? makeUniqueId(input.name);
@@ -101,7 +111,7 @@ export async function saveProfessional(
       `UPDATE professionals
          SET name = ?, role = ?, services_json = ?, modalities_json = ?, days_json = ?,
              open_hour = ?, close_hour = ?, sat_open = ?, sat_close = ?,
-             active = 1, updated_at = ?
+             updated_at = ?
        WHERE id = ? AND deleted_at IS NULL`,
     ).run(
       input.name.trim(),
@@ -222,9 +232,10 @@ export async function deleteProfessional(id: string): Promise<Result> {
 /** `Nombre Apellido` → id tipo slug, único (colisión → sufijo -2, -3…). */
 function makeUniqueId(name: string): string {
   const base = slugify(name).slice(0, 40) || "pros";
+  const db = getDb();
   let id = base;
   let n = 2;
-  while (getProfessionalById(id)) {
+  while (db.prepare("SELECT 1 FROM professionals WHERE id = ? LIMIT 1").get(id)) {
     id = `${base}-${n}`;
     n++;
   }

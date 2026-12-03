@@ -41,7 +41,7 @@ const DEMO_USERS: DemoUser[] = [
   },
   {
     id: "u-therapist",
-    email: "therapista@raizviva.mx",
+    email: "terapista@raizviva.mx",
     password: "demo123",
     role: "therapist",
     full_name: "Terapeuta demo",

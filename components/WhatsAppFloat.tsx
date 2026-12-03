@@ -1,16 +1,12 @@
-import { clinic } from "@/lib/data";
+import type { SiteVisualConfig } from "@/lib/site-visual-core";
 import { waLink } from "@/lib/utils";
 import { Icon } from "./ui";
 
-/**
- * Botón flotante de WhatsApp (PROMPT §4.1).
- * Fase 1: enlace wa.me con mensaje precargado.
- * Fase 2: WhatsApp Business API.
- */
-export function WhatsAppFloat() {
+export function WhatsAppFloat({ visual }: { visual: SiteVisualConfig }) {
+  if (!visual.whatsappNumber) return null;
   return (
     <a
-      href={waLink(clinic.whatsappNumber, `Hola, me gustaría saber más sobre ${clinic.name}.`)}
+      href={waLink(visual.whatsappNumber, `Hola, me gustaría saber más sobre ${visual.clinicName}.`)}
       target="_blank"
       rel="noopener"
       aria-label="Escribir por WhatsApp"
