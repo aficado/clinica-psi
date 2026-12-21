@@ -32,6 +32,8 @@ export function SiteChrome({
   const pathname = usePathname();
   const isBareShell =
     (pathname?.startsWith("/admin") ?? false) || (pathname?.startsWith("/aula") ?? false);
+  const hideStudentLogin =
+    pathname === "/cursos" || (pathname?.startsWith("/cursos/") ?? false);
 
   if (isBareShell) {
     return <>{children}</>;
@@ -52,7 +54,7 @@ export function SiteChrome({
         {children}
       </main>
       <div className="group-has-[[data-direct-access]]:hidden">
-        <Footer profile={profile} />
+        <Footer profile={profile} hideStudentLogin={hideStudentLogin} />
         <WhatsAppFloat profile={profile} />
       </div>
     </div>

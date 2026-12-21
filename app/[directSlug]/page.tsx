@@ -88,15 +88,9 @@ export default async function DirectAccessPage({
       icon: "leaf",
     },
     {
-      href: "/cursos",
-      label: "Cursos y clases",
-      description: "Aprende nuestras prácticas paso a paso",
-      icon: "sun",
-    },
-    {
-      href: "/aula",
+      href: "/aula/login",
       label: "Aula de alumnos",
-      description: "Entrar a tus cursos activos y continuar donde te quedaste",
+      description: "Acceso para alumnos ya inscritos",
       icon: "user",
     },
     {

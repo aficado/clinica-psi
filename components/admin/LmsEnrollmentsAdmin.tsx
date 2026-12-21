@@ -75,7 +75,7 @@ function StatusLabel({ status }: { status: EnrollmentStatus }) {
   }
   if (status === "pendiente") {
     return (
-      <span className="inline-flex items-center gap-1.5 text-xs text-ink">
+      <span className="inline-flex items-center gap-1.5 text-xs text-terracotta-dark">
         <span className="h-2 w-2 shrink-0 rounded-full bg-terracotta" aria-hidden="true" />
         Pendiente
       </span>
@@ -106,7 +106,6 @@ export function LmsEnrollmentsAdmin({
   const [confirmRevokeId, setConfirmRevokeId] = useState<number | null>(null);
   const [feedback, setFeedback] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
 
-  // Modal: Inscribir alumno
   const [modalOpen, setModalOpen] = useState(false);
   const [manualCourseId, setManualCourseId] = useState<number>(courses[0]?.id ?? 0);
   const [manualEmail, setManualEmail] = useState("");
@@ -217,7 +216,7 @@ export function LmsEnrollmentsAdmin({
           <h1 className="font-display text-2xl font-medium text-ink sm:text-[28px]">
             Inscripciones
           </h1>
-          <span className="text-sm tabular-nums text-ink-soft/75">
+          <span className="text-sm tabular-nums text-ink-soft">
             {counts.todas}
           </span>
         </div>
@@ -231,7 +230,7 @@ export function LmsEnrollmentsAdmin({
             }
             setModalOpen(true);
           }}
-          className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-sage px-4 text-sm font-medium text-white transition-colors hover:bg-sage-dark"
+          className="inline-flex h-10 items-center gap-2 rounded-lg bg-sage px-4 text-sm font-medium text-white transition-colors hover:bg-sage-dark"
         >
           <PlusIcon />
           <span>Inscribir alumno</span>
@@ -259,7 +258,6 @@ export function LmsEnrollmentsAdmin({
         </div>
       ) : null}
 
-      {/* Filtros sobrios */}
       <div
         role="tablist"
         aria-label="Filtrar inscripciones"
@@ -285,7 +283,7 @@ export function LmsEnrollmentsAdmin({
               )}
             >
               <span>{opt.label}</span>
-              <span className="text-xs tabular-nums text-ink-soft/75">
+              <span className="text-xs tabular-nums text-ink-soft">
                 {opt.count}
               </span>
             </button>
@@ -293,15 +291,13 @@ export function LmsEnrollmentsAdmin({
         })}
       </div>
 
-      {/* Lista de inscripciones */}
       {filtered.length === 0 ? (
-        <div className="rounded-xl border border-ink/10 bg-white px-5 py-10 text-center text-sm text-ink-soft/75">
+        <div className="rounded-xl border border-ink/10 bg-white px-6 py-12 text-center text-sm text-ink-soft">
           Sin inscripciones en esta vista
         </div>
       ) : (
         <>
-          {/* Tarjetas en móvil */}
-          <div className="space-y-3 md:hidden">
+          <div className="space-y-4 md:hidden">
             {filtered.map((enr) => (
               <article
                 key={enr.id}
@@ -321,7 +317,7 @@ export function LmsEnrollmentsAdmin({
 
                 <div className="space-y-1 border-t border-ink/10 pt-3 text-xs">
                   <p className="text-ink">{enr.courseTitle}</p>
-                  <div className="flex items-center justify-between gap-2 tabular-nums text-ink-soft/75">
+                  <div className="flex items-center justify-between gap-2 tabular-nums text-ink-soft">
                     <span>{formatDate(enr.requestedAt)}</span>
                     <span>
                       {enr.completedLessons}/{enr.totalLessons} · {enr.progressPercent}%
@@ -376,53 +372,52 @@ export function LmsEnrollmentsAdmin({
             ))}
           </div>
 
-          {/* Tabla escritorio */}
           <div className="hidden overflow-hidden rounded-xl border border-ink/10 bg-white md:block">
             <div className="overflow-x-auto">
               <table className="w-full text-left text-sm">
                 <thead className="border-b border-ink/10 bg-sand/40 text-xs font-medium text-ink-soft">
                   <tr>
-                    <th className="px-5 py-3 font-medium">Alumno</th>
+                    <th className="px-6 py-3 font-medium">Alumno</th>
                     <th className="px-4 py-3 font-medium">Curso</th>
                     <th className="px-4 py-3 font-medium">Fecha</th>
-                    <th className="px-4 py-3 text-right font-medium">Avance</th>
+                    <th className="px-4 py-3 text-right font-medium">Progreso</th>
                     <th className="px-4 py-3 font-medium">Estado</th>
-                    <th className="px-5 py-3 text-right font-medium">Acción</th>
+                    <th className="px-6 py-3 text-right font-medium">Acción</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-ink/10">
                   {filtered.map((enr) => (
                     <tr key={enr.id} className="align-middle hover:bg-sand/40">
-                      <td className="px-5 py-3.5">
+                      <td className="px-6 py-4">
                         <p className="font-medium text-ink">{enr.studentName}</p>
                         <p className="text-xs text-ink-soft">{enr.studentEmail}</p>
                       </td>
-                      <td className="px-4 py-3.5">
+                      <td className="px-4 py-4">
                         <p className="text-ink">{enr.courseTitle}</p>
                         {enr.paymentNote ? (
-                          <p className="mt-0.5 max-w-[240px] truncate text-xs text-ink-soft/75">
+                          <p className="mt-0.5 max-w-[240px] truncate text-xs text-ink-soft">
                             {enr.paymentNote}
                           </p>
                         ) : null}
                       </td>
-                      <td className="whitespace-nowrap px-4 py-3.5 text-xs tabular-nums text-ink-soft">
+                      <td className="whitespace-nowrap px-4 py-4 text-xs tabular-nums text-ink-soft">
                         {formatDate(enr.requestedAt)}
                       </td>
-                      <td className="whitespace-nowrap px-4 py-3.5 text-right text-xs tabular-nums text-ink-soft">
+                      <td className="whitespace-nowrap px-4 py-4 text-right text-xs tabular-nums text-ink">
                         {enr.progressPercent}%
                       </td>
-                      <td className="whitespace-nowrap px-4 py-3.5">
+                      <td className="whitespace-nowrap px-4 py-4">
                         <StatusLabel status={enr.status} />
                       </td>
-                      <td className="whitespace-nowrap px-5 py-3.5 text-right">
+                      <td className="whitespace-nowrap px-6 py-4 text-right">
                         {enr.status === "activa" ? (
                           confirmRevokeId === enr.id ? (
-                            <div className="inline-flex items-center justify-end gap-1.5">
+                            <div className="inline-flex items-center justify-end gap-2">
                               <button
                                 type="button"
                                 disabled={busyId === enr.id}
                                 onClick={() => handleSetStatus(enr, "revocada")}
-                                className="inline-flex h-8 items-center rounded-lg border border-terracotta/40 bg-terracotta/15 px-2.5 text-xs font-medium text-ink hover:bg-terracotta/25 disabled:opacity-60"
+                                className="inline-flex h-8 items-center rounded-lg border border-terracotta/40 bg-terracotta/15 px-3 text-xs font-medium text-ink hover:bg-terracotta/25 disabled:opacity-60"
                               >
                                 Confirmar
                               </button>
@@ -463,7 +458,6 @@ export function LmsEnrollmentsAdmin({
         </>
       )}
 
-      {/* Modal compacto: Inscribir alumno */}
       {modalOpen ? (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center p-4"
@@ -495,7 +489,7 @@ export function LmsEnrollmentsAdmin({
             {courses.length === 0 ? (
               <div className="space-y-4 p-6">
                 <p className="text-sm text-ink-soft">
-                  Primero crea un curso en{" "}
+                  Primero agrega un curso en{" "}
                   <Link href="/admin/lms/cursos" className="text-sage hover:text-sage-dark">
                     Cursos
                   </Link>
@@ -504,7 +498,7 @@ export function LmsEnrollmentsAdmin({
                   <button
                     type="button"
                     onClick={() => setModalOpen(false)}
-                    className="inline-flex h-9 items-center rounded-lg border border-ink/15 bg-white px-4 text-sm text-ink-soft hover:text-ink"
+                    className="inline-flex h-10 items-center rounded-lg border border-ink/15 bg-white px-4 text-sm text-ink-soft hover:text-ink"
                   >
                     Cerrar
                   </button>
@@ -513,7 +507,7 @@ export function LmsEnrollmentsAdmin({
             ) : (
               <form onSubmit={handleManualEnroll}>
                 <div className="space-y-4 p-6">
-                  <label className="block space-y-1.5">
+                  <label className="block space-y-2">
                     <span className="text-sm font-medium text-ink">Curso</span>
                     <select
                       required
@@ -530,7 +524,7 @@ export function LmsEnrollmentsAdmin({
                     </select>
                   </label>
 
-                  <label className="block space-y-1.5">
+                  <label className="block space-y-2">
                     <span className="text-sm font-medium text-ink">
                       Correo del alumno
                     </span>
@@ -544,7 +538,7 @@ export function LmsEnrollmentsAdmin({
                     />
                   </label>
 
-                  <label className="block space-y-1.5">
+                  <label className="block space-y-2">
                     <span className="text-sm font-medium text-ink">
                       Nota de pago
                     </span>
@@ -572,14 +566,14 @@ export function LmsEnrollmentsAdmin({
                   <button
                     type="button"
                     onClick={() => setModalOpen(false)}
-                    className="inline-flex h-9 items-center rounded-lg border border-ink/15 bg-white px-4 text-sm text-ink-soft transition-colors hover:bg-sand hover:text-ink"
+                    className="inline-flex h-10 items-center rounded-lg border border-ink/15 bg-white px-4 text-sm text-ink-soft transition-colors hover:bg-sand hover:text-ink"
                   >
                     Cancelar
                   </button>
                   <button
                     type="submit"
                     disabled={submittingManual}
-                    className="inline-flex h-9 items-center rounded-lg bg-sage px-4 text-sm font-medium text-white transition-colors hover:bg-sage-dark disabled:opacity-60"
+                    className="inline-flex h-10 items-center rounded-lg bg-sage px-4 text-sm font-medium text-white transition-colors hover:bg-sage-dark disabled:opacity-60"
                   >
                     {submittingManual ? "Activando…" : "Activar"}
                   </button>

@@ -18,7 +18,8 @@ const POSITIVE_INT_RE = /^\d+$/;
 function jsonError(status: 401 | 403 | 404, error: string, isHead: boolean): Response {
   const headers = {
     "Content-Type": "application/json; charset=utf-8",
-    "Cache-Control": "no-store",
+    "Cache-Control": "private, no-store",
+    "X-Content-Type-Options": "nosniff",
   };
   if (isHead) {
     return new Response(null, { status, headers });
@@ -65,6 +66,7 @@ async function serveLessonVideo(
       headers: {
         "X-Accel-Redirect": accelPath,
         "Content-Type": "video/mp4",
+        "Content-Disposition": "inline",
         "Cache-Control": "private, no-store",
         "X-Content-Type-Options": "nosniff",
       },
@@ -88,6 +90,7 @@ async function serveLessonVideo(
       headers: {
         "Content-Range": `bytes */${fileStat.size}`,
         "Cache-Control": "private, no-store",
+        "X-Content-Type-Options": "nosniff",
       },
     });
   }
@@ -95,6 +98,7 @@ async function serveLessonVideo(
   const contentLength = fileStat.size === 0 ? 0 : range.end - range.start + 1;
   const headers: Record<string, string> = {
     "Content-Type": "video/mp4",
+    "Content-Disposition": "inline",
     "Accept-Ranges": "bytes",
     "Content-Length": String(contentLength),
     "Cache-Control": "private, no-store",

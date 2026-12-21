@@ -329,6 +329,90 @@ const MIGRATIONS: Migration[] = [
         ON lesson_progress(user_id, course_id);
     `,
   },
+  {
+    version: 4,
+    name: "004_lms_v2_segments_resources_exams",
+    sql: `
+      ALTER TABLE courses ADD COLUMN planned_lessons_count INTEGER NOT NULL DEFAULT 0 CHECK (planned_lessons_count >= 0);
+      ALTER TABLE course_lessons ADD COLUMN counts_for_progress INTEGER NOT NULL DEFAULT 1 CHECK (counts_for_progress IN (0, 1));
+
+      CREATE TABLE IF NOT EXISTS lesson_resources (
+        id          INTEGER PRIMARY KEY AUTOINCREMENT,
+        lesson_id   INTEGER NOT NULL REFERENCES course_lessons(id) ON DELETE CASCADE,
+        course_id   INTEGER NOT NULL REFERENCES courses(id) ON DELETE CASCADE,
+        kind        TEXT NOT NULL CHECK (kind IN ('pdf', 'imagen', 'enlace')),
+        title       TEXT NOT NULL,
+        file_name   TEXT NOT NULL DEFAULT '',
+        mime_type   TEXT NOT NULL DEFAULT '',
+        size_bytes  INTEGER NOT NULL DEFAULT 0 CHECK (size_bytes >= 0),
+        url         TEXT NOT NULL DEFAULT '',
+        position    INTEGER NOT NULL DEFAULT 0,
+        created_at  INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS ix_lesson_resources_lesson
+        ON lesson_resources(lesson_id, position);
+      CREATE INDEX IF NOT EXISTS ix_lesson_resources_file
+        ON lesson_resources(file_name) WHERE file_name != '';
+
+      CREATE TABLE IF NOT EXISTS course_exams (
+        id                    INTEGER PRIMARY KEY AUTOINCREMENT,
+        course_id             INTEGER NOT NULL REFERENCES courses(id) ON DELETE CASCADE,
+        module_id             INTEGER NOT NULL REFERENCES course_modules(id) ON DELETE CASCADE,
+        title                 TEXT NOT NULL,
+        instructions          TEXT NOT NULL DEFAULT '',
+        passing_score         INTEGER NOT NULL DEFAULT 70 CHECK (passing_score >= 0 AND passing_score <= 100),
+        auto_approve_external INTEGER NOT NULL DEFAULT 0 CHECK (auto_approve_external IN (0, 1)),
+        attachment_file       TEXT NOT NULL DEFAULT '',
+        attachment_name       TEXT NOT NULL DEFAULT '',
+        attachment_mime       TEXT NOT NULL DEFAULT '',
+        attachment_size_bytes INTEGER NOT NULL DEFAULT 0 CHECK (attachment_size_bytes >= 0),
+        external_url          TEXT NOT NULL DEFAULT '',
+        external_label        TEXT NOT NULL DEFAULT '',
+        position              INTEGER NOT NULL DEFAULT 0,
+        created_at            INTEGER NOT NULL,
+        updated_at            INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS ix_exams_course_module
+        ON course_exams(course_id, module_id, position);
+
+      CREATE TABLE IF NOT EXISTS exam_questions (
+        id                   INTEGER PRIMARY KEY AUTOINCREMENT,
+        exam_id              INTEGER NOT NULL REFERENCES course_exams(id) ON DELETE CASCADE,
+        kind                 TEXT NOT NULL CHECK (kind IN ('opcion_multiple', 'abierta')),
+        prompt               TEXT NOT NULL,
+        options_json         TEXT NOT NULL DEFAULT '[]',
+        correct_option_index INTEGER,
+        position             INTEGER NOT NULL DEFAULT 0,
+        created_at           INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS ix_exam_questions_exam
+        ON exam_questions(exam_id, position);
+
+      CREATE TABLE IF NOT EXISTS exam_attempts (
+        id                    INTEGER PRIMARY KEY AUTOINCREMENT,
+        exam_id               INTEGER NOT NULL REFERENCES course_exams(id) ON DELETE CASCADE,
+        course_id             INTEGER NOT NULL REFERENCES courses(id) ON DELETE CASCADE,
+        user_id               INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        answers_json          TEXT NOT NULL DEFAULT '{}',
+        student_note          TEXT NOT NULL DEFAULT '',
+        submission_file       TEXT NOT NULL DEFAULT '',
+        submission_name       TEXT NOT NULL DEFAULT '',
+        submission_mime       TEXT NOT NULL DEFAULT '',
+        submission_size_bytes INTEGER NOT NULL DEFAULT 0 CHECK (submission_size_bytes >= 0),
+        mc_correct            INTEGER NOT NULL DEFAULT 0,
+        mc_total              INTEGER NOT NULL DEFAULT 0,
+        score_percent         INTEGER,
+        status                TEXT NOT NULL DEFAULT 'pendiente_revision' CHECK (status IN ('aprobado', 'pendiente_revision', 'reprobado')),
+        reviewer_note         TEXT NOT NULL DEFAULT '',
+        submitted_at          INTEGER NOT NULL,
+        reviewed_at           INTEGER
+      );
+      CREATE INDEX IF NOT EXISTS ix_exam_attempts_user_exam
+        ON exam_attempts(user_id, exam_id, submitted_at DESC);
+      CREATE INDEX IF NOT EXISTS ix_exam_attempts_status
+        ON exam_attempts(status, submitted_at DESC);
+    `,
+  },
 ];
 
 let instance: DatabaseSync | null = null;

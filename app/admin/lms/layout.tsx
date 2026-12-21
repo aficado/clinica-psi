@@ -25,6 +25,7 @@ export default async function AdminLmsLayout({ children }: { children: ReactNode
       }}
       brandName={profile.brandName}
       pendingEnrollments={lmsStats.inscripcionesPendientes}
+      pendingExamReviews={lmsStats.entregasPendientes}
     >
       {children}
     </LmsAdminShell>

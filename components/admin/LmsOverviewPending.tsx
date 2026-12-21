@@ -44,7 +44,7 @@ export function LmsOverviewPending({
 
   if (items.length === 0) {
     return (
-      <div className="px-5 py-8 text-sm text-ink-soft/75">
+      <div className="px-6 py-8 text-sm text-ink-soft">
         Sin solicitudes pendientes
       </div>
     );
@@ -55,7 +55,7 @@ export function LmsOverviewPending({
       {error ? (
         <p
           role="alert"
-          className="border-b border-ink/10 bg-terracotta/10 px-5 py-2.5 text-xs text-ink"
+          className="border-b border-ink/10 bg-terracotta/10 px-6 py-3 text-xs text-ink"
         >
           {error}
         </p>
@@ -65,17 +65,14 @@ export function LmsOverviewPending({
         {items.map((enr) => (
           <li
             key={enr.id}
-            className="flex items-center justify-between gap-4 px-5 py-3.5"
+            className="flex items-center justify-between gap-4 px-6 py-3.5"
           >
             <div className="min-w-0">
               <p className="truncate text-sm font-medium text-ink">
                 {enr.studentName}
               </p>
               <p className="truncate text-xs text-ink-soft">
-                {enr.courseTitle}
-              </p>
-              <p className="mt-0.5 text-xs tabular-nums text-ink-soft/75">
-                {formatShortDate(enr.requestedAt)}
+                {enr.courseTitle} · {formatShortDate(enr.requestedAt)}
               </p>
             </div>
 

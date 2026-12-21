@@ -18,13 +18,21 @@ process.env.STORAGE_LOCAL_DIR = tempStorageDir;
 delete process.env.MEDIA_ACCEL_PREFIX;
 
 const {
+  MAX_LMS_IMAGE_BYTES,
+  MAX_LMS_PDF_BYTES,
+  deleteLmsFile,
   deleteVideoFile,
+  detectLmsFileByMagicBytes,
   detectVideoByMagicBytes,
+  getLmsFilePath,
+  getLocalLmsFilesDir,
   getLocalVideosDir,
   getMediaAccelRedirectPath,
+  isValidLmsFileName,
   isValidVideoFileName,
   parseByteRange,
   processUploadedVideoFromTempFile,
+  saveLmsFileFromBuffer,
 } = await import("@/lib/media");
 
 describe("Bloque 1B: motor de video autohospedado", () => {
@@ -140,5 +148,124 @@ describe("Bloque 1B: motor de video autohospedado", () => {
     const res = await processUploadedVideoFromTempFile(fakePath);
     assert.equal(res.ok, false);
     assert.equal(existsSync(fakePath), false, "El archivo temporal inválido debe eliminarse siempre");
+  });
+
+  it("6. detectLmsFileByMagicBytes valida PDF e imágenes reales y rechaza formatos falsos", () => {
+    assert.deepEqual(detectLmsFileByMagicBytes(Buffer.from("%PDF-1.7\n...")), {
+      kind: "pdf",
+      ext: "pdf",
+      mime: "application/pdf",
+    });
+
+    assert.deepEqual(
+      detectLmsFileByMagicBytes(
+        Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00]),
+      ),
+      { kind: "imagen", ext: "png", mime: "image/png" },
+    );
+
+    assert.deepEqual(detectLmsFileByMagicBytes(Buffer.from([0xff, 0xd8, 0xff, 0xe0])), {
+      kind: "imagen",
+      ext: "jpg",
+      mime: "image/jpeg",
+    });
+
+    assert.deepEqual(detectLmsFileByMagicBytes(Buffer.from("GIF87a...")), {
+      kind: "imagen",
+      ext: "gif",
+      mime: "image/gif",
+    });
+
+    assert.deepEqual(detectLmsFileByMagicBytes(Buffer.from("GIF89a...")), {
+      kind: "imagen",
+      ext: "gif",
+      mime: "image/gif",
+    });
+
+    const webp = Buffer.concat([
+      Buffer.from("RIFF"),
+      Buffer.from([0x00, 0x00, 0x00, 0x00]),
+      Buffer.from("WEBP"),
+    ]);
+    assert.deepEqual(detectLmsFileByMagicBytes(webp), {
+      kind: "imagen",
+      ext: "webp",
+      mime: "image/webp",
+    });
+
+    const avif = Buffer.from([
+      0x00, 0x00, 0x00, 0x1c, 0x66, 0x74, 0x79, 0x70, 0x61, 0x76, 0x69, 0x66,
+    ]);
+    assert.deepEqual(detectLmsFileByMagicBytes(avif), {
+      kind: "imagen",
+      ext: "avif",
+      mime: "image/avif",
+    });
+
+    const avis = Buffer.from([
+      0x00, 0x00, 0x00, 0x1c, 0x66, 0x74, 0x79, 0x70, 0x6d, 0x69, 0x66, 0x31, 0x61, 0x76, 0x69, 0x73,
+    ]);
+    assert.deepEqual(detectLmsFileByMagicBytes(avis), {
+      kind: "imagen",
+      ext: "avif",
+      mime: "image/avif",
+    });
+
+    assert.equal(detectLmsFileByMagicBytes(Buffer.alloc(0)), null);
+    assert.equal(detectLmsFileByMagicBytes(Buffer.from("<!doctype html>")), null);
+    assert.equal(
+      detectLmsFileByMagicBytes(
+        Buffer.from([0x00, 0x00, 0x00, 0x20, 0x66, 0x74, 0x79, 0x70, 0x69, 0x73, 0x6f, 0x6d]),
+      ),
+      null,
+    );
+  });
+
+  it("7. saveLmsFileFromBuffer valida tipo, límites de tamaño, guarda en lms-files/ y deleteLmsFile elimina", async () => {
+    const pdfBuf = Buffer.from("%PDF-1.4\n%test\n%%EOF");
+    const pngBuf = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00]);
+
+    assert.equal((await saveLmsFileFromBuffer(Buffer.alloc(0))).ok, false);
+    assert.equal((await saveLmsFileFromBuffer(Buffer.from("fake pdf"))).ok, false);
+    assert.equal((await saveLmsFileFromBuffer(pdfBuf, "imagen")).ok, false);
+    assert.equal((await saveLmsFileFromBuffer(pngBuf, "pdf")).ok, false);
+
+    // Excede límite de imagen (10 MB)
+    const bigPng = Buffer.alloc(MAX_LMS_IMAGE_BYTES + 1);
+    pngBuf.copy(bigPng);
+    assert.equal((await saveLmsFileFromBuffer(bigPng, "imagen")).ok, false);
+
+    // Excede límite de PDF (25 MB)
+    const bigPdf = Buffer.alloc(MAX_LMS_PDF_BYTES + 1);
+    pdfBuf.copy(bigPdf);
+    assert.equal((await saveLmsFileFromBuffer(bigPdf, "pdf")).ok, false);
+
+    // Guardado válido
+    const savedPdf = await saveLmsFileFromBuffer(pdfBuf, "pdf");
+    assert.equal(savedPdf.ok, true);
+    if (!savedPdf.ok) return;
+    assert.equal(isValidLmsFileName(savedPdf.fileName), true);
+    assert.equal(savedPdf.kind, "pdf");
+    assert.equal(savedPdf.mimeType, "application/pdf");
+    assert.equal(savedPdf.sizeBytes, pdfBuf.length);
+
+    const pdfPath = getLmsFilePath(savedPdf.fileName);
+    assert.ok(pdfPath);
+    assert.equal(pdfPath, join(getLocalLmsFilesDir(), savedPdf.fileName));
+    assert.equal(existsSync(pdfPath), true);
+    assert.equal(getLmsFilePath("../secret.pdf"), null);
+
+    const savedPng = await saveLmsFileFromBuffer(pngBuf, "any");
+    assert.equal(savedPng.ok, true);
+    if (!savedPng.ok) return;
+    assert.equal(savedPng.kind, "imagen");
+    assert.equal(savedPng.mimeType, "image/png");
+
+    // Eliminación
+    assert.equal(await deleteLmsFile(savedPdf.fileName), true);
+    assert.equal(existsSync(pdfPath), false);
+    assert.equal(await deleteLmsFile(savedPdf.fileName), false);
+    assert.equal(await deleteLmsFile("../invalid.pdf"), false);
+    assert.equal(await deleteLmsFile(savedPng.fileName), true);
   });
 });

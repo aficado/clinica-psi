@@ -17,6 +17,7 @@ export interface LmsAdminUserSummary {
 const ICONS = {
   overview: "M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5.5v-6.5h-5V21H4a1 1 0 0 1-1-1v-9.5z",
   courses: "M4 19.5A2.5 2.5 0 0 1 6.5 17H20M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z",
+  submissions: "M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2M9 5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2M9 5h6M9 14l2 2 4-4",
   enrollments: "M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm-6 10v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2m2-10 2 2 4-4",
   students: "M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm13 10v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75",
   clinic: "M19 12H5m0 0 6-6m-6 6 6 6",
@@ -49,12 +50,24 @@ interface NavItem {
   label: string;
   icon: keyof typeof ICONS;
   exact?: boolean;
+  badgeKey?: "pendingExamReviews" | "pendingEnrollments";
 }
 
 const NAV_ITEMS: NavItem[] = [
   { href: "/admin/lms", label: "Resumen", icon: "overview", exact: true },
   { href: "/admin/lms/cursos", label: "Cursos", icon: "courses" },
-  { href: "/admin/lms/inscripciones", label: "Inscripciones", icon: "enrollments" },
+  {
+    href: "/admin/lms/entregas",
+    label: "Entregas",
+    icon: "submissions",
+    badgeKey: "pendingExamReviews",
+  },
+  {
+    href: "/admin/lms/inscripciones",
+    label: "Inscripciones",
+    icon: "enrollments",
+    badgeKey: "pendingEnrollments",
+  },
   { href: "/admin/lms/alumnos", label: "Alumnos", icon: "students" },
 ];
 
@@ -62,11 +75,13 @@ export function LmsAdminShell({
   user,
   brandName,
   pendingEnrollments = 0,
+  pendingExamReviews = 0,
   children,
 }: {
   user: LmsAdminUserSummary;
   brandName: string;
   pendingEnrollments?: number;
+  pendingExamReviews?: number;
   children: ReactNode;
 }) {
   const pathname = usePathname();
@@ -86,10 +101,15 @@ export function LmsAdminShell({
     return pathname === href || pathname.startsWith(`${href}/`);
   }
 
+  const badges: Record<"pendingExamReviews" | "pendingEnrollments", number> = {
+    pendingExamReviews,
+    pendingEnrollments,
+  };
+
   return (
     <div className="min-h-screen overflow-x-hidden bg-sand text-ink">
       {/* Barra móvil */}
-      <header className="fixed inset-x-0 top-0 z-30 flex h-14 items-center justify-between border-b border-ink/10 bg-white px-4 lg:hidden">
+      <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-ink/10 bg-white px-4 lg:hidden">
         <div className="flex min-w-0 items-center gap-3">
           <button
             type="button"
@@ -141,8 +161,8 @@ export function LmsAdminShell({
               <p className="truncate font-display text-sm font-medium leading-tight text-ink">
                 {brandName}
               </p>
-              <p className="truncate text-xs leading-tight text-ink-soft/75">
-                Academia · LMS
+              <p className="truncate text-xs leading-tight text-ink-soft">
+                Academia en línea
               </p>
             </div>
           </Link>
@@ -161,7 +181,7 @@ export function LmsAdminShell({
           <div className="space-y-1">
             {NAV_ITEMS.map((item) => {
               const active = isActive(item.href, item.exact);
-              const showCount = item.href === "/admin/lms/inscripciones" && pendingEnrollments > 0;
+              const badgeCount = item.badgeKey ? badges[item.badgeKey] : 0;
               return (
                 <Link
                   key={item.href}
@@ -178,13 +198,13 @@ export function LmsAdminShell({
                   <span className="flex min-w-0 items-center gap-2.5">
                     <NavIcon
                       name={item.icon}
-                      className={active ? "text-ink" : "text-ink-soft/75"}
+                      className={active ? "text-sage" : "text-ink-soft"}
                     />
                     <span className="truncate">{item.label}</span>
                   </span>
-                  {showCount ? (
+                  {badgeCount > 0 ? (
                     <span className="shrink-0 text-xs font-medium tabular-nums text-terracotta-dark">
-                      {pendingEnrollments}
+                      {badgeCount}
                     </span>
                   ) : null}
                 </Link>
@@ -201,15 +221,15 @@ export function LmsAdminShell({
               onClick={() => setDrawerOpen(false)}
               className="no-underline flex h-8 items-center gap-2.5 rounded-lg px-3 text-xs text-ink-soft transition-colors hover:bg-sand hover:text-ink"
             >
-              <NavIcon name="clinic" className="text-ink-soft/75" />
-              <span className="truncate">Cambiar a Clínica</span>
+              <NavIcon name="clinic" className="text-ink-soft" />
+              <span className="truncate">Panel clínica</span>
             </Link>
             <Link
               href="/admin/entrar"
               onClick={() => setDrawerOpen(false)}
               className="no-underline flex h-8 items-center gap-2.5 rounded-lg px-3 text-xs text-ink-soft transition-colors hover:bg-sand hover:text-ink"
             >
-              <NavIcon name="switch" className="text-ink-soft/75" />
+              <NavIcon name="switch" className="text-ink-soft" />
               <span className="truncate">Cambiar panel</span>
             </Link>
           </div>
@@ -217,7 +237,7 @@ export function LmsAdminShell({
           <div className="flex items-center justify-between gap-2 border-t border-ink/10 pt-3">
             <div className="min-w-0">
               <p className="truncate text-xs font-medium text-ink">{user.fullName}</p>
-              <p className="truncate text-xs text-ink-soft/75">{user.email}</p>
+              <p className="truncate text-xs text-ink-soft">{user.email}</p>
             </div>
             <ThemeToggle className="min-h-8 min-w-8 shrink-0 rounded-lg border-ink/10 px-1.5 py-1" />
           </div>
@@ -227,16 +247,16 @@ export function LmsAdminShell({
               type="submit"
               className="flex h-8 w-full items-center gap-2.5 rounded-lg px-3 text-xs text-ink-soft transition-colors hover:bg-sand hover:text-ink"
             >
-              <NavIcon name="logout" className="text-ink-soft/75" />
-              <span>Salir</span>
+              <NavIcon name="logout" className="text-ink-soft" />
+              <span>Cerrar sesión</span>
             </button>
           </form>
         </div>
       </aside>
 
       {/* Contenido principal */}
-      <main className="min-h-screen px-4 pt-20 pb-12 sm:px-6 lg:pl-68 lg:pr-8 lg:pt-8">
-        <div className="mx-auto w-full max-w-[1400px]">{children}</div>
+      <main className="min-h-screen px-4 pt-6 pb-12 sm:px-6 lg:pl-68 lg:pr-8 lg:pt-8">
+        <div className="mx-auto w-full max-w-[1440px]">{children}</div>
       </main>
     </div>
   );

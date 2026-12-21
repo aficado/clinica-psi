@@ -24,24 +24,41 @@ const { listCategories, seedDefaultContentCategories, upsertContentItem } = awai
   "@/lib/content"
 );
 const {
+  addLessonResource,
+  canUserAccessAttemptFile,
+  canUserAccessExamFile,
+  canUserAccessLessonResource,
   canUserStreamLessonVideo,
+  computeCourseProgress,
   countLmsStats,
   deleteCourse,
+  deleteCourseExam,
   deleteLesson,
+  deleteLessonResource,
+  deleteModule,
   enrollStudentByEmail,
   getCourseDetailById,
   getCourseDetailBySlugForUser,
+  getCourseExamById,
   getPublicCourseBySlug,
+  isLmsFileReferencedAnywhere,
   isMediaFileReferencedAnywhere,
   listAllCourses,
   listEnrollments,
+  listExamAttemptsForAdmin,
+  listLessonResources,
   listPublicCourses,
   listStudentCourses,
   recordLastLesson,
   requestEnrollment,
+  reviewExamAttempt,
+  setCourseSegmentCount,
   setEnrollmentStatus,
   setLessonCompleted,
+  setLessonCountsForProgress,
+  submitExamAttempt,
   upsertCourse,
+  upsertCourseExam,
   upsertLesson,
   upsertModule,
 } = await import("@/lib/lms");
@@ -580,6 +597,526 @@ describe("Bloque 2A: migración 003_lms_core, auth multi-rol y dominio LMS", () 
     if (delCourse.ok) {
       assert.equal(delCourse.deletedCoverUrl, uniqueCover);
       assert.deepEqual(delCourse.deletedVideoFiles, []);
+      assert.deepEqual(delCourse.deletedLmsFiles, []);
     }
+  });
+
+  it("9. LMS v2: creación rápida con description vacía, plannedLessonsCount e initialSegmentCount = 3", () => {
+    const created = upsertCourse({
+      title: "Taller de mindfulness v2",
+      description: "",
+      plannedLessonsCount: 12,
+      initialSegmentCount: 3,
+      status: "borrador",
+    });
+    assert.equal(created.ok, true);
+    if (!created.ok) return;
+
+    const detail = getCourseDetailById(created.id);
+    assert.ok(detail);
+    assert.equal(detail.plannedLessonsCount, 12);
+    assert.equal(detail.modules.length, 3);
+    assert.deepEqual(
+      detail.modules.map((m) => m.title),
+      ["Segmento 1", "Segmento 2", "Segmento 3"],
+    );
+
+    // Publicar con lección SIN video funciona
+    const l1 = upsertLesson({
+      courseId: created.id,
+      moduleId: detail.modules[0].id,
+      title: "Guía escrita de lectura",
+      summary: "Lección de lectura y recursos descargables.",
+      bodyMarkdown: "Instrucciones completas.",
+    });
+    assert.equal(l1.ok, true);
+
+    const pub = upsertCourse({
+      id: created.id,
+      title: "Taller de mindfulness v2",
+      description: "",
+      status: "publicado",
+    });
+    assert.equal(pub.ok, true);
+  });
+
+  it("10. LMS v2: setCourseSegmentCount aumenta, reduce vacío y bloquea reducción con contenido", () => {
+    const course = listAllCourses().find((c) => c.title === "Taller de mindfulness v2");
+    assert.ok(course);
+
+    // Aumentar 3 -> 5
+    const grow = setCourseSegmentCount(course.id, 5);
+    assert.equal(grow.ok, true);
+    if (grow.ok) {
+      assert.equal(grow.segmentCount, 5);
+      assert.equal(grow.createdCount, 2);
+    }
+
+    // Límites inválidos
+    assert.equal(setCourseSegmentCount(course.id, 0).ok, false);
+    assert.equal(setCourseSegmentCount(course.id, 21).ok, false);
+
+    // Reducir vacío 5 -> 4
+    const shrinkOk = setCourseSegmentCount(course.id, 4);
+    assert.equal(shrinkOk.ok, true);
+    if (shrinkOk.ok) assert.equal(shrinkOk.removedCount, 1);
+
+    // Agregar examen al segmento 4 -> debe bloquear reducir a 3
+    let detail = getCourseDetailById(course.id)!;
+    const seg4 = detail.modules[3];
+    const ex = upsertCourseExam({
+      courseId: course.id,
+      moduleId: seg4.id,
+      title: "Evaluación segmento 4",
+      externalUrl: "https://ejemplo.com/quiz",
+    });
+    assert.equal(ex.ok, true);
+    if (!ex.ok) return;
+
+    const blockedByExam = setCourseSegmentCount(course.id, 3);
+    assert.equal(blockedByExam.ok, false);
+
+    deleteCourseExam(ex.id);
+
+    // Agregar lección al segmento 4 -> también bloquea reducir a 3
+    const tempLesson = upsertLesson({
+      courseId: course.id,
+      moduleId: seg4.id,
+      title: "Lección en segmento 4",
+    });
+    assert.equal(tempLesson.ok, true);
+    if (!tempLesson.ok) return;
+    assert.equal(setCourseSegmentCount(course.id, 3).ok, false);
+
+    // Mover lección al segmento 2 (actualiza posición al final del nuevo segmento)
+    detail = getCourseDetailById(course.id)!;
+    const seg2 = detail.modules[1];
+    const moved = upsertLesson({
+      id: tempLesson.id,
+      courseId: course.id,
+      moduleId: seg2.id,
+      title: "Lección movida a segmento 2",
+    });
+    assert.equal(moved.ok, true);
+
+    // Toggle countsForProgress
+    const toggledOff = setLessonCountsForProgress(tempLesson.id, false);
+    assert.equal(toggledOff.ok, true);
+    if (toggledOff.ok) assert.equal(toggledOff.countsForProgress, false);
+
+    // Ahora reducir 4 -> 3 funciona porque segmento 4 quedó vacío
+    const shrinkAfterMove = setCourseSegmentCount(course.id, 3);
+    assert.equal(shrinkAfterMove.ok, true);
+  });
+
+  it("11. LMS v2: recursos adjuntos (pdf, imagen, enlace) y control de acceso", () => {
+    const course = listAllCourses().find((c) => c.title === "Taller de mindfulness v2")!;
+    const detail = getCourseDetailById(course.id)!;
+    const lesson = detail.modules[0].lessons[0];
+    const student = findUserByEmail("ana@ejemplo.com")!;
+    const admin = authenticateUser(adminEmail, adminPass)!;
+
+    // Rechazar URL javascript: y nombre de archivo inválido
+    assert.equal(
+      addLessonResource({
+        lessonId: lesson.id,
+        courseId: course.id,
+        kind: "enlace",
+        title: "Enlace malo",
+        url: "javascript:alert(1)",
+      }).ok,
+      false,
+    );
+    assert.equal(
+      addLessonResource({
+        lessonId: lesson.id,
+        courseId: course.id,
+        kind: "pdf",
+        title: "PDF inválido",
+        fileName: "../secret.pdf",
+      }).ok,
+      false,
+    );
+
+    const pdfFile = "rvf-11111111-1111-4111-8111-111111111111.pdf";
+    const imgFile = "rvf-22222222-2222-4222-8222-222222222222.png";
+
+    const rPdf = addLessonResource({
+      lessonId: lesson.id,
+      courseId: course.id,
+      kind: "pdf",
+      title: "Cuaderno de ejercicios",
+      fileName: pdfFile,
+      mimeType: "application/pdf",
+      sizeBytes: 1024,
+    });
+    assert.equal(rPdf.ok, true);
+    if (!rPdf.ok) return;
+
+    const rImg = addLessonResource({
+      lessonId: lesson.id,
+      courseId: course.id,
+      kind: "imagen",
+      title: "Infografía de respiración",
+      fileName: imgFile,
+      mimeType: "image/png",
+      sizeBytes: 512,
+    });
+    assert.equal(rImg.ok, true);
+
+    const rLink = addLessonResource({
+      lessonId: lesson.id,
+      courseId: course.id,
+      kind: "enlace",
+      title: "Lectura complementaria",
+      url: "https://ejemplo.com/guia",
+    });
+    assert.equal(rLink.ok, true);
+
+    assert.equal(listLessonResources(lesson.id).length, 3);
+    assert.equal(isLmsFileReferencedAnywhere(pdfFile), true);
+
+    // Control de acceso: lección privada
+    assert.deepEqual(canUserAccessLessonResource(rPdf.id, null), {
+      allowed: false,
+      status: 401,
+    });
+    assert.deepEqual(canUserAccessLessonResource(rPdf.id, student), {
+      allowed: false,
+      status: 403,
+    });
+    assert.equal(canUserAccessLessonResource(rPdf.id, admin).allowed, true);
+
+    // Activar inscripción del alumno -> acceso permitido
+    const enroll = enrollStudentByEmail("ana@ejemplo.com", course.id, "activa");
+    assert.equal(enroll.ok, true);
+    assert.equal(canUserAccessLessonResource(rPdf.id, student).allowed, true);
+
+    // Borrar recurso PDF devuelve archivo huérfano
+    const delRes = deleteLessonResource(rPdf.id);
+    assert.equal(delRes.ok, true);
+    if (delRes.ok) assert.equal(delRes.deletedFileName, pdfFile);
+    assert.equal(isLmsFileReferencedAnywhere(pdfFile), false);
+  });
+
+  it("12. LMS v2: exámenes híbridos y consolidación de progreso por segmento", () => {
+    const student = findUserByEmail("ana@ejemplo.com")!;
+    const admin = authenticateUser(adminEmail, adminPass)!;
+
+    const course = upsertCourse({
+      title: "Curso híbrido de progreso",
+      description: "",
+      initialSegmentCount: 2,
+      status: "borrador",
+    });
+    assert.equal(course.ok, true);
+    if (!course.ok) return;
+
+    let detail = getCourseDetailById(course.id)!;
+    const [seg1, seg2] = detail.modules;
+
+    // Seg 1: 2 lecciones contables + 1 opcional
+    const s1l1 = upsertLesson({ courseId: course.id, moduleId: seg1.id, title: "S1 L1" });
+    const s1l2 = upsertLesson({ courseId: course.id, moduleId: seg1.id, title: "S1 L2" });
+    const s1Opt = upsertLesson({
+      courseId: course.id,
+      moduleId: seg1.id,
+      title: "S1 Opcional",
+      countsForProgress: false,
+    });
+    // Seg 2: 2 lecciones contables (sin examen)
+    const s2l1 = upsertLesson({ courseId: course.id, moduleId: seg2.id, title: "S2 L1" });
+    const s2l2 = upsertLesson({ courseId: course.id, moduleId: seg2.id, title: "S2 L2" });
+    assert.ok(s1l1.ok && s1l2.ok && s1Opt.ok && s2l1.ok && s2l2.ok);
+
+    // Validar examen vacío rechazado y opción múltiple con <2 opciones rechazada
+    assert.equal(
+      upsertCourseExam({ courseId: course.id, moduleId: seg1.id, title: "Vacío" }).ok,
+      false,
+    );
+    assert.equal(
+      upsertCourseExam({
+        courseId: course.id,
+        moduleId: seg1.id,
+        title: "Mal MC",
+        questions: [{ kind: "opcion_multiple", prompt: "¿?", options: ["Única"], correctOptionIndex: 0 }],
+      }).ok,
+      false,
+    );
+
+    // Examen opción múltiple en Seg 1 con archivo adjunto
+    const examAttachment = "rvf-33333333-3333-4333-8333-333333333333.pdf";
+    const exMc = upsertCourseExam({
+      courseId: course.id,
+      moduleId: seg1.id,
+      title: "Quiz segmento 1",
+      passingScore: 70,
+      attachmentFile: examAttachment,
+      attachmentName: "guia.pdf",
+      attachmentMime: "application/pdf",
+      attachmentSizeBytes: 2048,
+      questions: [
+        {
+          kind: "opcion_multiple",
+          prompt: "¿Cuál es la técnica base?",
+          options: ["Respirar rápido", "Respiración diafragmática"],
+          correctOptionIndex: 1,
+        },
+        {
+          kind: "opcion_multiple",
+          prompt: "¿Cuánto dura una pausa útil?",
+          options: ["3 minutos", "5 horas"],
+          correctOptionIndex: 0,
+        },
+      ],
+    });
+    assert.equal(exMc.ok, true);
+    if (!exMc.ok) return;
+
+    upsertCourse({ id: course.id, title: "Curso híbrido de progreso", status: "publicado" });
+    enrollStudentByEmail("ana@ejemplo.com", course.id, "activa");
+
+    const exam = getCourseExamById(exMc.id)!;
+    const [q1, q2] = exam.questions;
+
+    // Completar Seg 2 (sin examen) -> consolida 50% inmediato (2/4, opcional no cuenta!)
+    setLessonCompleted(student.id, s2l1.id, true);
+    const pAfterS2 = setLessonCompleted(student.id, s2l2.id, true);
+    assert.equal(pAfterS2.ok, true);
+    if (pAfterS2.ok) {
+      assert.equal(pAfterS2.totalLessons, 4);
+      assert.equal(pAfterS2.completedCount, 2);
+      assert.equal(pAfterS2.progressPercent, 50);
+    }
+
+    // Completar Seg 1 (incluye opcional) -> sigue en 50% porque falta aprobar examen
+    setLessonCompleted(student.id, s1l1.id, true);
+    setLessonCompleted(student.id, s1l2.id, true);
+    const pBeforeExam = setLessonCompleted(student.id, s1Opt.id, true);
+    assert.equal(pBeforeExam.ok, true);
+    if (pBeforeExam.ok) {
+      assert.equal(pBeforeExam.progressPercent, 50);
+      assert.equal(pBeforeExam.progress.totalCompletedCountableLessons, 4);
+      assert.equal(pBeforeExam.progress.totalConsolidatedLessons, 2);
+    }
+
+    // Reprobar examen (0/2 = 0%) -> sigue 50%
+    const failAttempt = submitExamAttempt({
+      userId: student.id,
+      examId: exam.id,
+      answers: { [String(q1.id)]: 0, [String(q2.id)]: 1 },
+    });
+    assert.equal(failAttempt.ok, true);
+    if (!failAttempt.ok) return;
+    assert.equal(failAttempt.attempt.status, "reprobado");
+    assert.equal(failAttempt.attempt.scorePercent, 0);
+    assert.equal(failAttempt.progress.progressPercent, 50);
+
+    // Aprobar examen (2/2 = 100%) -> consolida 100%!
+    const passAttempt = submitExamAttempt({
+      userId: student.id,
+      examId: exam.id,
+      answers: { [String(q1.id)]: 1, [String(q2.id)]: 0 },
+    });
+    assert.equal(passAttempt.ok, true);
+    if (!passAttempt.ok) return;
+    assert.equal(passAttempt.attempt.status, "aprobado");
+    assert.equal(passAttempt.attempt.scorePercent, 100);
+    assert.equal(passAttempt.progress.progressPercent, 100);
+
+    // Verificar consistencia en listStudentCourses y listEnrollments
+    const card = listStudentCourses(student.id).find((c) => c.courseId === course.id);
+    assert.ok(card);
+    assert.equal(card.totalLessons, 4);
+    assert.equal(card.completedLessons, 4);
+    assert.equal(card.progressPercent, 100);
+
+    const enrollRow = listEnrollments({ courseId: course.id })[0];
+    assert.equal(enrollRow.progressPercent, 100);
+
+    // Verificar ocultamiento de correctOptionIndex en vista alumno y catálogo público
+    const studentView = getCourseDetailBySlugForUser(course.slug, student)!;
+    assert.equal(studentView.course.modules[0].exams[0].questions[0].correctOptionIndex, null);
+    const pubView = getPublicCourseBySlug(course.slug)!;
+    assert.equal(pubView.modules[0].exams[0].questions[0].correctOptionIndex, null);
+    assert.equal(pubView.modules[0].exams[0].attachmentFile, "");
+
+    // Verificar acceso a archivo de examen
+    assert.deepEqual(canUserAccessExamFile(exam.id, null), { allowed: false, status: 401 });
+    assert.equal(canUserAccessExamFile(exam.id, student).allowed, true);
+    assert.equal(canUserAccessExamFile(exam.id, admin).allowed, true);
+
+    // Verificar computeCourseProgress directamente con segmento vacío
+    detail = getCourseDetailById(course.id)!;
+    const manualProg = computeCourseProgress(
+      detail,
+      new Set([s1l1.id, s1l2.id, s2l1.id, s2l2.id]),
+      new Set([exam.id]),
+    );
+    assert.equal(manualProg.progressPercent, 100);
+  });
+
+  it("13. LMS v2: examen con pregunta abierta + MC y examen externo autoApproveExternal", () => {
+    const student = findUserByEmail("ana@ejemplo.com")!;
+    const admin = authenticateUser(adminEmail, adminPass)!;
+
+    const course = upsertCourse({
+      title: "Curso de revisión docente",
+      description: "",
+      initialSegmentCount: 2,
+      status: "borrador",
+    });
+    assert.equal(course.ok, true);
+    if (!course.ok) return;
+
+    const detail = getCourseDetailById(course.id)!;
+    const [seg1, seg2] = detail.modules;
+    const l1 = upsertLesson({ courseId: course.id, moduleId: seg1.id, title: "Clase 1" });
+    const l2 = upsertLesson({ courseId: course.id, moduleId: seg2.id, title: "Clase 2" });
+    assert.ok(l1.ok && l2.ok);
+
+    // Seg 1: examen mixto (MC + abierta)
+    const exMixed = upsertCourseExam({
+      courseId: course.id,
+      moduleId: seg1.id,
+      title: "Reflexión + test",
+      passingScore: 100,
+      questions: [
+        {
+          kind: "opcion_multiple",
+          prompt: "2 + 2 =",
+          options: ["3", "4"],
+          correctOptionIndex: 1,
+        },
+        {
+          kind: "abierta",
+          prompt: "Describe tu plan de práctica semanal.",
+        },
+      ],
+    });
+    assert.equal(exMixed.ok, true);
+    if (!exMixed.ok) return;
+
+    // Seg 2: examen externo con autoApproveExternal = true
+    const exAuto = upsertCourseExam({
+      courseId: course.id,
+      moduleId: seg2.id,
+      title: "Formulario externo auto-aprobable",
+      externalUrl: "https://forms.ejemplo.com/encuesta",
+      externalLabel: "Completar formulario",
+      autoApproveExternal: true,
+    });
+    assert.equal(exAuto.ok, true);
+    if (!exAuto.ok) return;
+
+    upsertCourse({ id: course.id, title: "Curso de revisión docente", status: "publicado" });
+    enrollStudentByEmail("ana@ejemplo.com", course.id, "activa");
+    setLessonCompleted(student.id, l1.id, true);
+    setLessonCompleted(student.id, l2.id, true);
+
+    const mixedExam = getCourseExamById(exMixed.id)!;
+    const [qMc, qOpen] = mixedExam.questions;
+
+    // Si MC falla -> reprobado inmediato aunque tenga pregunta abierta
+    const badMixed = submitExamAttempt({
+      userId: student.id,
+      examId: mixedExam.id,
+      answers: { [String(qMc.id)]: 0, [String(qOpen.id)]: "Mi plan" },
+    });
+    assert.equal(badMixed.ok, true);
+    if (!badMixed.ok) return;
+    assert.equal(badMixed.attempt.status, "reprobado");
+
+    // Si MC aprueba + abierta respondida -> pendiente_revision
+    const subFile = "rvf-44444444-4444-4444-8444-444444444444.pdf";
+    const pendingMixed = submitExamAttempt({
+      userId: student.id,
+      examId: mixedExam.id,
+      answers: { [String(qMc.id)]: 1, [String(qOpen.id)]: "Practicaré 10 minutos cada mañana." },
+      submissionFile: subFile,
+      submissionName: "evidencia.pdf",
+      submissionMime: "application/pdf",
+      submissionSizeBytes: 3000,
+    });
+    assert.equal(pendingMixed.ok, true);
+    if (!pendingMixed.ok) return;
+    assert.equal(pendingMixed.attempt.status, "pendiente_revision");
+    assert.equal(pendingMixed.attempt.scorePercent, 100);
+    assert.equal(pendingMixed.progress.progressPercent, 0);
+    assert.equal(pendingMixed.progress.segments[0].pendingReviewExams, 1);
+
+    // Acceso a evidencia de entrega: dueño y admin sí, anónimo no
+    assert.deepEqual(canUserAccessAttemptFile(pendingMixed.attempt.id, null), {
+      allowed: false,
+      status: 401,
+    });
+    assert.equal(canUserAccessAttemptFile(pendingMixed.attempt.id, student).allowed, true);
+    assert.equal(canUserAccessAttemptFile(pendingMixed.attempt.id, admin).allowed, true);
+
+    assert.equal(countLmsStats().entregasPendientes >= 1, true);
+    assert.equal(
+      listExamAttemptsForAdmin({ status: "pendiente_revision", courseId: course.id }).length,
+      1,
+    );
+
+    // Auto-approve externo en Seg 2 consolida 50% al instante
+    const autoSub = submitExamAttempt({
+      userId: student.id,
+      examId: exAuto.id,
+      answers: {},
+      studentNote: "Ya envié el formulario externo.",
+    });
+    assert.equal(autoSub.ok, true);
+    if (!autoSub.ok) return;
+    assert.equal(autoSub.attempt.status, "aprobado");
+    assert.equal(autoSub.progress.progressPercent, 50);
+
+    // Externo con autoApproveExternal = false queda pendiente_revision
+    const exManual = upsertCourseExam({
+      courseId: course.id,
+      moduleId: seg2.id,
+      title: "Entrega PDF con revisión docente",
+      externalUrl: "https://forms.ejemplo.com/manual",
+      autoApproveExternal: false,
+    });
+    assert.equal(exManual.ok, true);
+    if (exManual.ok) {
+      const manualSub = submitExamAttempt({
+        userId: student.id,
+        examId: exManual.id,
+        answers: {},
+        studentNote: "Adjunto evidencia.",
+      });
+      assert.equal(manualSub.ok, true);
+      if (manualSub.ok) {
+        assert.equal(manualSub.attempt.status, "pendiente_revision");
+        // Seg 2 ahora tiene 1 examen aprobado y 1 pendiente -> baja consolidado a 0%
+        assert.equal(manualSub.progress.progressPercent, 0);
+      }
+      deleteCourseExam(exManual.id);
+    }
+
+    // Admin aprueba entrega mixta -> consolida 100%!
+    const reviewed = reviewExamAttempt({
+      attemptId: pendingMixed.attempt.id,
+      status: "aprobado",
+      reviewerNote: "Excelente constancia propuesta.",
+    });
+    assert.equal(reviewed.ok, true);
+    if (reviewed.ok) {
+      assert.equal(reviewed.attempt.status, "aprobado");
+      assert.ok(reviewed.attempt.reviewedAt);
+    }
+
+    const finalCard = listStudentCourses(student.id).find((c) => c.courseId === course.id)!;
+    assert.equal(finalCard.progressPercent, 100);
+
+    // Limpieza en cascada de LMS files en deleteModule
+    const delSeg1 = deleteModule(seg1.id);
+    assert.equal(delSeg1.ok, true);
+    if (delSeg1.ok) {
+      assert.deepEqual(delSeg1.deletedLmsFiles, [subFile]);
+    }
+    assert.equal(isLmsFileReferencedAnywhere(subFile), false);
   });
 });

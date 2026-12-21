@@ -3,7 +3,13 @@ import { cleanDigits, waLink } from "@/lib/utils";
 import { Container, Icon } from "@/components/ui";
 import type { PublicChromeProfile } from "@/components/SiteChrome";
 
-export function Footer({ profile }: { profile: PublicChromeProfile }) {
+export function Footer({
+  profile,
+  hideStudentLogin = false,
+}: {
+  profile: PublicChromeProfile;
+  hideStudentLogin?: boolean;
+}) {
   const year = new Date().getFullYear();
   const hasWa = cleanDigits(profile.whatsappNumber).length > 0;
   const hasSocials = Boolean(profile.instagramUrl || profile.facebookUrl);
@@ -36,16 +42,6 @@ export function Footer({ profile }: { profile: PublicChromeProfile }) {
               <li>
                 <Link href="/servicios" className="hover:text-sage">
                   Servicios
-                </Link>
-              </li>
-              <li>
-                <Link href="/cursos" className="hover:text-sage">
-                  Cursos y clases
-                </Link>
-              </li>
-              <li>
-                <Link href="/aula" className="hover:text-sage">
-                  Aula de alumnos
                 </Link>
               </li>
               <li>
@@ -169,11 +165,21 @@ export function Footer({ profile }: { profile: PublicChromeProfile }) {
           </div>
         </div>
 
-        <div className="mt-10 flex flex-col gap-2 border-t border-ink/10 pt-6 text-xs text-ink-soft sm:flex-row sm:items-center sm:justify-between">
+        <div className="mt-10 flex flex-col gap-3 border-t border-ink/10 pt-6 text-xs text-ink-soft sm:flex-row sm:items-center sm:justify-between">
           <p>
             © {year} {profile.brandName}. Atención confidencial con cita previa.
           </p>
-          <p>Este sitio no ofrece atención de urgencias médicas ni psicológicas.</p>
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+            <p>Este sitio no ofrece atención de urgencias médicas ni psicológicas.</p>
+            {!hideStudentLogin ? (
+              <Link
+                href="/aula/login"
+                className="no-underline text-ink-soft/80 transition-colors hover:text-sage"
+              >
+                Acceso alumnos
+              </Link>
+            ) : null}
+          </div>
         </div>
       </Container>
     </footer>

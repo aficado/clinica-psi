@@ -1,6 +1,5 @@
 import type { MetadataRoute } from "next";
 import { listPublicContent } from "@/lib/content";
-import { listPublicCourses } from "@/lib/lms";
 import { listVisibleServices } from "@/lib/services";
 
 export const dynamic = "force-dynamic";
@@ -12,14 +11,12 @@ export default function sitemap(): MetadataRoute.Sitemap {
   );
   const now = new Date();
   const services = listVisibleServices();
-  const courses = listPublicCourses();
   const actividades = listPublicContent("actividad");
   const bienestar = listPublicContent("preventivo");
 
   const staticRoutes: MetadataRoute.Sitemap = [
     { url: `${baseUrl}/`, lastModified: now, priority: 1 },
     { url: `${baseUrl}/servicios`, lastModified: now, priority: 0.9 },
-    { url: `${baseUrl}/cursos`, lastModified: now, priority: 0.9 },
     { url: `${baseUrl}/actividades`, lastModified: now, priority: 0.8 },
     { url: `${baseUrl}/bienestar`, lastModified: now, priority: 0.8 },
     { url: `${baseUrl}/agendar`, lastModified: now, priority: 0.9 },
@@ -31,12 +28,6 @@ export default function sitemap(): MetadataRoute.Sitemap {
   const serviceRoutes: MetadataRoute.Sitemap = services.map((svc) => ({
     url: `${baseUrl}/servicios/${svc.slug}`,
     lastModified: now,
-    priority: 0.8,
-  }));
-
-  const courseRoutes: MetadataRoute.Sitemap = courses.map((course) => ({
-    url: `${baseUrl}/cursos/${course.slug}`,
-    lastModified: new Date(course.updatedAt || course.publishedAt || now.getTime()),
     priority: 0.8,
   }));
 
@@ -52,5 +43,5 @@ export default function sitemap(): MetadataRoute.Sitemap {
     priority: 0.7,
   }));
 
-  return [...staticRoutes, ...serviceRoutes, ...courseRoutes, ...actividadRoutes, ...bienestarRoutes];
+  return [...staticRoutes, ...serviceRoutes, ...actividadRoutes, ...bienestarRoutes];
 }

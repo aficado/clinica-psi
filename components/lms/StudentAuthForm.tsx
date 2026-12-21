@@ -67,7 +67,7 @@ export function StudentAuthForm({
         router.push(safeNext);
         router.refresh();
       } catch {
-        setError("Ocurrió un error al procesar tu solicitud. Intenta de nuevo.");
+        setError("No se pudo procesar tu solicitud. Intenta de nuevo.");
       }
     });
   }
@@ -80,22 +80,20 @@ export function StudentAuthForm({
         <div className="mx-auto flex h-16 w-full max-w-5xl items-center justify-between gap-4 px-4 sm:px-6">
           <Link
             href="/"
-            className="no-underline flex min-w-0 items-center gap-2.5 text-ink transition-colors hover:text-sage"
+            className="no-underline flex min-w-0 items-center gap-2 text-ink transition-colors hover:text-sage"
           >
             <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-mist text-sage">
               <Icon name="leaf" className="h-4 w-4" />
             </span>
-            <span className="truncate font-display text-lg font-medium tracking-tight">
-              {brandName}
-            </span>
+            <span className="truncate font-display text-lg font-medium">{brandName}</span>
           </Link>
 
-          <div className="flex shrink-0 items-center gap-2 sm:gap-3">
+          <div className="flex shrink-0 items-center gap-3">
             <Link
-              href="/cursos"
-              className="no-underline inline-flex min-h-10 items-center rounded-(--radius-btn) px-3 text-sm font-medium text-ink-soft transition-colors hover:bg-mist/60 hover:text-ink"
+              href="/"
+              className="no-underline inline-flex h-10 items-center rounded-(--radius-btn) px-3 text-sm font-medium text-ink-soft transition-colors hover:bg-mist/60 hover:text-ink"
             >
-              Catálogo
+              Volver al inicio
             </Link>
             <ThemeToggle />
           </div>
@@ -105,14 +103,14 @@ export function StudentAuthForm({
       <main className="flex flex-1 items-center justify-center px-4 py-12 sm:px-6 sm:py-16">
         <div className="w-full max-w-md">
           <div className="mb-6">
-            <p className="text-sm font-medium text-sage">Aula de alumnos</p>
+            <p className="text-sm font-medium text-sage">Aula</p>
             <h1 className="mt-1 font-display text-3xl font-medium leading-tight text-ink sm:text-4xl">
-              {isLogin ? "Entrar a mis cursos" : "Crear cuenta de alumno"}
+              {isLogin ? "Entrar a mis cursos" : "Crear cuenta"}
             </h1>
             <p className="mt-2 text-sm leading-relaxed text-ink-soft">
               {isLogin
-                ? "Accede con tu correo y contraseña para retomar tus lecciones."
-                : "Regístrate para solicitar inscripciones y guardar tu progreso."}
+                ? "Usa tu correo y contraseña para retomar tus segmentos y lecciones."
+                : "Registra tu cuenta para activar el acceso a tus cursos y guardar tu avance."}
             </p>
           </div>
 
@@ -134,7 +132,7 @@ export function StudentAuthForm({
                     value={fullName}
                     onChange={(e) => setFullName(e.target.value)}
                     placeholder="María Fernanda López"
-                    className="min-h-11 w-full rounded-(--radius-input) border border-ink/15 bg-sand/40 px-3 text-sm text-ink placeholder:text-ink-soft/70 focus:border-sage focus:outline-none"
+                    className="h-11 w-full rounded-(--radius-input) border border-ink/15 bg-sand/40 px-3 text-sm text-ink placeholder:text-ink-soft/70 focus:border-sage focus:outline-none"
                   />
                 </div>
               ) : null}
@@ -152,14 +150,14 @@ export function StudentAuthForm({
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="tu@correo.com"
-                  className="min-h-11 w-full rounded-(--radius-input) border border-ink/15 bg-sand/40 px-3 text-sm text-ink placeholder:text-ink-soft/70 focus:border-sage focus:outline-none"
+                  className="h-11 w-full rounded-(--radius-input) border border-ink/15 bg-sand/40 px-3 text-sm text-ink placeholder:text-ink-soft/70 focus:border-sage focus:outline-none"
                 />
               </div>
 
               {!isLogin ? (
                 <div>
                   <label htmlFor="auth-phone" className="mb-1.5 block text-sm font-medium text-ink">
-                    Teléfono o WhatsApp <span className="font-normal text-ink-soft">(opcional)</span>
+                    Teléfono <span className="font-normal text-ink-soft">(opcional)</span>
                   </label>
                   <input
                     id="auth-phone"
@@ -170,7 +168,7 @@ export function StudentAuthForm({
                     value={phone}
                     onChange={(e) => setPhone(e.target.value)}
                     placeholder="312 000 0000"
-                    className="min-h-11 w-full rounded-(--radius-input) border border-ink/15 bg-sand/40 px-3 text-sm text-ink placeholder:text-ink-soft/70 focus:border-sage focus:outline-none"
+                    className="h-11 w-full rounded-(--radius-input) border border-ink/15 bg-sand/40 px-3 text-sm text-ink placeholder:text-ink-soft/70 focus:border-sage focus:outline-none"
                   />
                 </div>
               ) : null}
@@ -198,14 +196,14 @@ export function StudentAuthForm({
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder={isLogin ? "Tu contraseña" : "Mínimo 8 caracteres"}
-                  className="min-h-11 w-full rounded-(--radius-input) border border-ink/15 bg-sand/40 px-3 text-sm text-ink placeholder:text-ink-soft/70 focus:border-sage focus:outline-none"
+                  className="h-11 w-full rounded-(--radius-input) border border-ink/15 bg-sand/40 px-3 text-sm text-ink placeholder:text-ink-soft/70 focus:border-sage focus:outline-none"
                 />
               </div>
 
               {error ? (
                 <div
                   role="alert"
-                  className="rounded-(--radius-input) border border-terracotta/40 bg-terracotta/10 px-3.5 py-2.5 text-sm text-ink"
+                  className="rounded-(--radius-input) border border-terracotta/40 bg-terracotta/10 px-4 py-3 text-sm text-ink"
                 >
                   {error}
                 </div>
@@ -214,8 +212,8 @@ export function StudentAuthForm({
               <Button type="submit" variant="primary" disabled={isPending} className="w-full">
                 {isPending
                   ? isLogin
-                    ? "Ingresando..."
-                    : "Creando cuenta..."
+                    ? "Ingresando"
+                    : "Creando cuenta"
                   : isLogin
                     ? "Iniciar sesión"
                     : "Crear cuenta"}
@@ -225,7 +223,7 @@ export function StudentAuthForm({
             <div className="mt-6 border-t border-ink/10 pt-5 text-center text-sm text-ink-soft">
               {isLogin ? (
                 <>
-                  ¿Aún no tienes cuenta?{" "}
+                  ¿No tienes cuenta?{" "}
                   <Link
                     href={`/aula/registro${querySuffix}`}
                     className="font-medium text-sage hover:text-sage-dark"
@@ -246,15 +244,6 @@ export function StudentAuthForm({
               )}
             </div>
           </Card>
-
-          <div className="mt-6 flex items-center justify-center gap-5 text-xs text-ink-soft">
-            <Link href="/" className="no-underline hover:text-sage">
-              Volver al sitio principal
-            </Link>
-            <Link href="/cursos" className="no-underline hover:text-sage">
-              Ver catálogo de cursos
-            </Link>
-          </div>
         </div>
       </main>
     </div>

@@ -1,20 +1,23 @@
 import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { mkdir, open, stat, unlink } from "node:fs/promises";
+import { mkdir, open, stat, unlink, writeFile } from "node:fs/promises";
 import { isAbsolute, join } from "node:path";
 import { promisify } from "node:util";
 
 /**
- * Motor de video autohospedado (módulo puro Node 22, cero imports `next/*`).
+ * Motor de video autohospedado y archivos privados del LMS (módulo puro Node 22, cero imports `next/*`).
  * Valida por magic bytes + ffprobe, normaliza a MP4 H.264/AAC con faststart
- * y almacena fuera de `public/` en `${STORAGE_LOCAL_DIR}/videos/`.
+ * y almacena fuera de `public/` en `${STORAGE_LOCAL_DIR}/videos/` y `${STORAGE_LOCAL_DIR}/lms-files/`.
  */
 
 const execFileAsync = promisify(execFile);
 
 export const MAX_VIDEO_BYTES = 300 * 1024 * 1024; // 300 MB
+export const MAX_LMS_PDF_BYTES = 25 * 1024 * 1024; // 25 MB
+export const MAX_LMS_IMAGE_BYTES = 10 * 1024 * 1024; // 10 MB
 
 const SAFE_VIDEO_NAME_RE = /^rvv-[a-f0-9-]{36}\.mp4$/;
+const SAFE_LMS_FILE_NAME_RE = /^rvf-[a-f0-9-]{36}\.(pdf|jpg|png|webp|gif|avif)$/;
 const BYTE_RANGE_RE = /^bytes=(\d*)-(\d*)$/;
 
 export function isValidVideoFileName(name: string): boolean {
@@ -42,10 +45,155 @@ export function detectVideoByMagicBytes(buf: Buffer): "mp4" | "webm" | null {
   return null;
 }
 
-export function getLocalVideosDir(): string {
+function getLocalStorageBaseDir(): string {
   const base = process.env.STORAGE_LOCAL_DIR?.trim() || "./storage";
-  const resolved = isAbsolute(base) ? base : join(process.cwd(), base);
-  return join(resolved, "videos");
+  return isAbsolute(base) ? base : join(process.cwd(), base);
+}
+
+export function getLocalVideosDir(): string {
+  return join(getLocalStorageBaseDir(), "videos");
+}
+
+export function getLocalLmsFilesDir(): string {
+  return join(getLocalStorageBaseDir(), "lms-files");
+}
+
+export function isValidLmsFileName(name: string): boolean {
+  return SAFE_LMS_FILE_NAME_RE.test(name);
+}
+
+export function getLmsFilePath(fileName: string): string | null {
+  if (!isValidLmsFileName(fileName)) return null;
+  return join(getLocalLmsFilesDir(), fileName);
+}
+
+export type LmsFileDetection = {
+  kind: "pdf" | "imagen";
+  ext: string;
+  mime: string;
+};
+
+/** Validación estricta por magic bytes para PDF e imágenes (PNG, JPEG, GIF, WebP, AVIF). */
+export function detectLmsFileByMagicBytes(buf: Buffer): LmsFileDetection | null {
+  if (buf.length === 0) return null;
+
+  // PDF: %PDF-
+  if (buf.length >= 5 && buf.subarray(0, 5).toString("ascii") === "%PDF-") {
+    return { kind: "pdf", ext: "pdf", mime: "application/pdf" };
+  }
+
+  // PNG: 89 50 4E 47 0D 0A 1A 0A
+  if (
+    buf.length >= 8 &&
+    buf[0] === 0x89 &&
+    buf[1] === 0x50 &&
+    buf[2] === 0x4e &&
+    buf[3] === 0x47 &&
+    buf[4] === 0x0d &&
+    buf[5] === 0x0a &&
+    buf[6] === 0x1a &&
+    buf[7] === 0x0a
+  ) {
+    return { kind: "imagen", ext: "png", mime: "image/png" };
+  }
+
+  // JPEG: FF D8 FF
+  if (buf.length >= 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) {
+    return { kind: "imagen", ext: "jpg", mime: "image/jpeg" };
+  }
+
+  // GIF: GIF87a o GIF89a
+  if (buf.length >= 6) {
+    const header = buf.subarray(0, 6).toString("ascii");
+    if (header === "GIF87a" || header === "GIF89a") {
+      return { kind: "imagen", ext: "gif", mime: "image/gif" };
+    }
+  }
+
+  // WebP: RIFF....WEBP
+  if (
+    buf.length >= 12 &&
+    buf.subarray(0, 4).toString("ascii") === "RIFF" &&
+    buf.subarray(8, 12).toString("ascii") === "WEBP"
+  ) {
+    return { kind: "imagen", ext: "webp", mime: "image/webp" };
+  }
+
+  // AVIF: ftyp en 4..8 y marca avif/avis en 8..16
+  if (buf.length >= 12 && buf.subarray(4, 8).toString("ascii") === "ftyp") {
+    const brands = buf.subarray(8, Math.min(buf.length, 16)).toString("ascii");
+    if (brands.includes("avif") || brands.includes("avis")) {
+      return { kind: "imagen", ext: "avif", mime: "image/avif" };
+    }
+  }
+
+  return null;
+}
+
+export async function saveLmsFileFromBuffer(
+  buf: Buffer,
+  allowedKind: "pdf" | "imagen" | "any" = "any",
+): Promise<
+  | { ok: true; fileName: string; kind: "pdf" | "imagen"; mimeType: string; sizeBytes: number }
+  | { ok: false; error: string }
+> {
+  if (!buf || buf.length === 0) {
+    return { ok: false, error: "El archivo está vacío." };
+  }
+
+  const detected = detectLmsFileByMagicBytes(buf);
+  if (!detected) {
+    return {
+      ok: false,
+      error: "Formato no permitido. Solo se aceptan archivos PDF o imágenes reales (PNG, JPEG, WebP, GIF, AVIF).",
+    };
+  }
+
+  if (allowedKind !== "any" && detected.kind !== allowedKind) {
+    return {
+      ok: false,
+      error:
+        allowedKind === "pdf"
+          ? "Solo se permiten archivos PDF válidos."
+          : "Solo se permiten imágenes válidas (PNG, JPEG, WebP, GIF o AVIF).",
+    };
+  }
+
+  const maxBytes = detected.kind === "pdf" ? MAX_LMS_PDF_BYTES : MAX_LMS_IMAGE_BYTES;
+  if (buf.length > maxBytes) {
+    return {
+      ok: false,
+      error:
+        detected.kind === "pdf"
+          ? "El archivo PDF excede el límite máximo de 25 MB."
+          : "La imagen excede el límite máximo de 10 MB.",
+    };
+  }
+
+  const dir = getLocalLmsFilesDir();
+  await mkdir(dir, { recursive: true });
+  const fileName = `rvf-${randomUUID()}.${detected.ext}`;
+  await writeFile(join(dir, fileName), buf);
+
+  return {
+    ok: true,
+    fileName,
+    kind: detected.kind,
+    mimeType: detected.mime,
+    sizeBytes: buf.length,
+  };
+}
+
+export async function deleteLmsFile(fileName: string): Promise<boolean> {
+  if (!isValidLmsFileName(fileName)) return false;
+  const filePath = join(getLocalLmsFilesDir(), fileName);
+  try {
+    await unlink(filePath);
+    return true;
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException)?.code === "ENOENT") return false;
+    throw err;
+  }
 }
 
 export function getVideoFilePath(fileName: string): string | null {

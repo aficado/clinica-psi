@@ -30,19 +30,18 @@ export default async function AdminLmsStudentsPage() {
         <h1 className="font-display text-2xl font-medium text-ink sm:text-[28px]">
           Alumnos
         </h1>
-        <span className="text-sm tabular-nums text-ink-soft/75">
+        <span className="text-sm tabular-nums text-ink-soft">
           {students.length}
         </span>
       </header>
 
       {students.length === 0 ? (
-        <div className="rounded-xl border border-ink/10 bg-white px-5 py-10 text-center text-sm text-ink-soft/75">
+        <div className="rounded-xl border border-ink/10 bg-white px-6 py-12 text-center text-sm text-ink-soft">
           Sin alumnos registrados
         </div>
       ) : (
         <>
-          {/* Tarjetas en móvil */}
-          <div className="space-y-3 md:hidden">
+          <div className="space-y-4 md:hidden">
             {students.map((student) => (
               <article
                 key={student.id}
@@ -55,7 +54,7 @@ export default async function AdminLmsStudentsPage() {
                   <p className="truncate text-xs text-ink-soft">
                     {student.email}
                   </p>
-                  <p className="mt-0.5 text-xs tabular-nums text-ink-soft/75">
+                  <p className="mt-0.5 text-xs tabular-nums text-ink-soft">
                     {student.phone || "—"}
                   </p>
                 </div>
@@ -68,29 +67,26 @@ export default async function AdminLmsStudentsPage() {
                       ? ` · ${student.pendingCourses} ${student.pendingCourses === 1 ? "pendiente" : "pendientes"}`
                       : ""}
                   </span>
-                  <span>{student.avgProgressPercent}%</span>
-                  <span className="text-ink-soft/75">
-                    {formatDate(student.createdAt)}
-                  </span>
+                  <span className="text-ink">{student.avgProgressPercent}%</span>
+                  <span>{formatDate(student.createdAt)}</span>
                 </div>
               </article>
             ))}
           </div>
 
-          {/* Tabla escritorio */}
           <div className="hidden overflow-hidden rounded-xl border border-ink/10 bg-white md:block">
             <div className="overflow-x-auto">
               <table className="w-full text-left text-sm">
                 <thead className="border-b border-ink/10 bg-sand/40 text-xs font-medium text-ink-soft">
                   <tr>
-                    <th className="px-5 py-3 font-medium">Nombre</th>
+                    <th className="px-6 py-3 font-medium">Nombre</th>
                     <th className="px-4 py-3 font-medium">Correo</th>
                     <th className="px-4 py-3 font-medium">Teléfono</th>
                     <th className="px-4 py-3 font-medium">Cursos</th>
                     <th className="px-4 py-3 text-right font-medium">
-                      Avance promedio
+                      Progreso promedio
                     </th>
-                    <th className="px-5 py-3 text-right font-medium">
+                    <th className="px-6 py-3 text-right font-medium">
                       Registro
                     </th>
                   </tr>
@@ -101,22 +97,22 @@ export default async function AdminLmsStudentsPage() {
                       key={student.id}
                       className="align-middle hover:bg-sand/40"
                     >
-                      <td className="px-5 py-3.5 font-medium text-ink">
+                      <td className="px-6 py-4 font-medium text-ink">
                         {student.fullName}
                       </td>
-                      <td className="px-4 py-3.5 text-ink-soft">
+                      <td className="px-4 py-4 text-ink-soft">
                         {student.email}
                       </td>
-                      <td className="whitespace-nowrap px-4 py-3.5 text-xs tabular-nums text-ink-soft">
+                      <td className="whitespace-nowrap px-4 py-4 text-xs tabular-nums text-ink-soft">
                         {student.phone || "—"}
                       </td>
-                      <td className="whitespace-nowrap px-4 py-3.5 text-xs tabular-nums text-ink-soft">
+                      <td className="whitespace-nowrap px-4 py-4 text-xs tabular-nums text-ink-soft">
                         <span>
                           {student.activeCourses}{" "}
                           {student.activeCourses === 1 ? "activo" : "activos"}
                         </span>
                         {student.pendingCourses > 0 ? (
-                          <span className="ml-2 inline-flex items-center gap-1.5 text-ink">
+                          <span className="ml-3 inline-flex items-center gap-1.5 text-terracotta-dark">
                             <span
                               className="h-1.5 w-1.5 rounded-full bg-terracotta"
                               aria-hidden="true"
@@ -128,10 +124,10 @@ export default async function AdminLmsStudentsPage() {
                           </span>
                         ) : null}
                       </td>
-                      <td className="whitespace-nowrap px-4 py-3.5 text-right text-xs tabular-nums text-ink">
+                      <td className="whitespace-nowrap px-4 py-4 text-right text-xs tabular-nums text-ink">
                         {student.avgProgressPercent}%
                       </td>
-                      <td className="whitespace-nowrap px-5 py-3.5 text-right text-xs tabular-nums text-ink-soft">
+                      <td className="whitespace-nowrap px-6 py-4 text-right text-xs tabular-nums text-ink-soft">
                         {formatDate(student.createdAt)}
                       </td>
                     </tr>
