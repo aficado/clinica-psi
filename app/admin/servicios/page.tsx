@@ -1,12 +1,12 @@
 import { redirect } from "next/navigation";
-import { getCurrentUser } from "@/lib/auth";
+import { getCurrentAdmin } from "@/lib/auth";
 import { listAllServices } from "@/lib/services";
 import { ServicesAdmin } from "@/components/admin/ServicesAdmin";
 
 export const dynamic = "force-dynamic";
 
 export default async function AdminServicesPage() {
-  const user = await getCurrentUser();
+  const user = await getCurrentAdmin();
   if (!user) {
     redirect("/admin/login");
   }

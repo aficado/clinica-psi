@@ -13,9 +13,23 @@ export async function getCurrentUser(): Promise<AuthUser | null> {
   return getUserFromSessionToken(raw);
 }
 
-export async function requireAdmin(): Promise<AuthUser> {
+export async function getCurrentAdmin(): Promise<AuthUser | null> {
   const user = await getCurrentUser();
-  if (!user || user.role !== "admin") {
+  if (!user || user.role !== "admin") return null;
+  return user;
+}
+
+export async function requireAdmin(): Promise<AuthUser> {
+  const user = await getCurrentAdmin();
+  if (!user) {
+    throw new Error("UNAUTHORIZED");
+  }
+  return user;
+}
+
+export async function requireAuthenticatedUser(): Promise<AuthUser> {
+  const user = await getCurrentUser();
+  if (!user) {
     throw new Error("UNAUTHORIZED");
   }
   return user;

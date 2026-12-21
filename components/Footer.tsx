@@ -39,6 +39,16 @@ export function Footer({ profile }: { profile: PublicChromeProfile }) {
                 </Link>
               </li>
               <li>
+                <Link href="/cursos" className="hover:text-sage">
+                  Cursos y clases
+                </Link>
+              </li>
+              <li>
+                <Link href="/aula" className="hover:text-sage">
+                  Aula de alumnos
+                </Link>
+              </li>
+              <li>
                 <Link href="/actividades" className="hover:text-sage">
                   Actividades gratuitas
                 </Link>

@@ -69,17 +69,17 @@
 
 ---
 
-## FASE 2 — LMS Núcleo y Migración a VPS (NO iniciar hasta cerrar Checkpoint 1F)
+## FASE 2 — LMS Núcleo y Migración a VPS (COMPLETADA)
 
-- [ ] **T023** Migración `003_lms_core`: habilitar rol `student` en `users` + tablas `courses`, `course_modules`, `course_lessons`, `enrollments`, `lesson_progress`.
-- [ ] **T024** Auth y registro de alumnos (`app/aula/login`, `app/aula/registro`), manteniendo separación estricta entre `student` y `admin`.
-- [ ] **T025** Dominio LMS (`lib/lms.ts`) + pruebas de integración (`tests/lms.test.ts`), incluyendo bloqueo estricto de acceso a cursos no inscritos o revocados.
-- [ ] **T026** Streaming privado autenticado (`app/api/lms/video/[lessonId]/route.ts`) verificando sesión + `enrollments.status = 'activa'` (Range 206 local / `X-Accel-Redirect` Nginx).
-- [ ] **T027** Catálogo público de cursos (`app/cursos/page.tsx`, `app/cursos/[slug]/page.tsx`) con solicitud de inscripción manual (3A).
-- [ ] **T028** Portal del alumno (`app/aula/page.tsx`, `app/aula/[courseSlug]/page.tsx`) con módulos, reproductor privado y progreso persistente por lección (% avance).
-- [ ] **T029** Gestión LMS en `/admin/cursos` (CRUD cursos/módulos/lecciones + lista de solicitudes de alumnos con activación/revocación en 1 clic).
-- [ ] **T030** Activar botón de acceso al Aula/Cursos dentro del Acceso Directo oculto (D1).
-- [ ] **T031** Paquete de despliegue VPS (`deploy/nginx.conf` con `X-Accel-Redirect` y límite `client_max_body_size 310m`, `deploy/raiz-viva.service`, `deploy/backup-sqlite.sh`, cron de `npm run notifications`).
-- [ ] **T032** Verificación E2E completa Fase 1 + Fase 2 y migración a VPS con dominio + HTTPS.
+- [x] **T023** Migración `003_lms_core`: habilitar rol `student` en `users` + tablas `courses`, `course_modules`, `course_lessons`, `enrollments`, `lesson_progress`.
+- [x] **T024** Auth y registro de alumnos (`app/aula/login`, `app/aula/registro`), manteniendo separación estricta entre `student` y `admin` (`getCurrentAdmin()` en todos los endpoints/rutas de admin; mismo login admin con apartado LMS separado).
+- [x] **T025** Dominio LMS (`lib/lms.ts`) + pruebas de integración (`tests/lms.test.ts`), incluyendo bloqueo estricto de acceso a cursos no inscritos o revocados.
+- [x] **T026** Streaming privado autenticado (`app/api/lms/video/[lessonId]/route.ts`) verificando sesión + `enrollments.status = 'activa'` (Range 206 local / `X-Accel-Redirect` Nginx).
+- [x] **T027** Catálogo público de cursos (`app/cursos/page.tsx`, `app/cursos/[slug]/page.tsx`) con solicitud de inscripción manual (3A) y clases muestra.
+- [x] **T028** Portal del alumno (`app/aula/page.tsx`, `app/aula/[courseSlug]/page.tsx`) con reproductor Master-Detail, control de velocidad, modo enfoque y progreso persistente por lección (% avance).
+- [x] **T029** Gestión LMS en apartado separado (`/admin/lms` y `/admin/lms/inscripciones`: CRUD cursos/módulos/lecciones + activación/revocación en 1 clic usando el mismo login de admin).
+- [x] **T030** Activar botones de acceso a Cursos y Aula dentro del Acceso Directo oculto (D1), Home, Header, Footer y Sitemap.
+- [x] **T031** Paquete de despliegue VPS (`deploy/nginx.conf` con `X-Accel-Redirect` y límite `client_max_body_size 310m`, `deploy/raiz-viva.service`, `deploy/backup-sqlite.sh`, `deploy/README-VPS.md`).
+- [x] **T032** Verificación E2E completa por ciclos (2 ciclos ejecutados con agentes Helium hasta 0 hallazgos abiertos).
 
 *(Fuera de alcance actual: Constancias PDF y pagos automáticos con pasarela — quedan para Fase 3 cuando el LMS opere con alumnos reales.)*

@@ -1,12 +1,12 @@
 import { redirect } from "next/navigation";
-import { getCurrentUser } from "@/lib/auth";
+import { getCurrentAdmin } from "@/lib/auth";
 import { getSiteProfile } from "@/lib/profile";
 import { ProfileAdmin } from "@/components/admin/ProfileAdmin";
 
 export const dynamic = "force-dynamic";
 
 export default async function AdminProfilePage() {
-  const user = await getCurrentUser();
+  const user = await getCurrentAdmin();
   if (!user) {
     redirect("/admin/login");
   }

@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { getCurrentUser } from "@/lib/auth";
+import { getCurrentAdmin } from "@/lib/auth";
 import { getSiteProfile } from "@/lib/profile";
 import { addDaysIso, todayIsoInTz } from "@/lib/tz";
 import { RegistroExport } from "@/components/admin/RegistroExport";
@@ -7,7 +7,7 @@ import { RegistroExport } from "@/components/admin/RegistroExport";
 export const dynamic = "force-dynamic";
 
 export default async function AdminRegistroPage() {
-  const user = await getCurrentUser();
+  const user = await getCurrentAdmin();
   if (!user) {
     redirect("/admin/login");
   }

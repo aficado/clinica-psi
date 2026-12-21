@@ -1,12 +1,12 @@
 import { NextResponse } from "next/server";
-import { getClientIp, getCurrentUser } from "@/lib/auth";
+import { getClientIp, getCurrentAdmin } from "@/lib/auth";
 import { logAudit } from "@/lib/audit";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { MAX_IMAGE_BYTES, saveUploadedImage } from "@/lib/storage";
 
 export async function POST(request: Request) {
-  const user = await getCurrentUser();
-  if (!user || user.role !== "admin") {
+  const user = await getCurrentAdmin();
+  if (!user) {
     return NextResponse.json({ error: "No autorizado." }, { status: 401 });
   }
 

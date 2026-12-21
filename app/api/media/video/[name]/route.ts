@@ -1,7 +1,7 @@
 import { createReadStream } from "node:fs";
 import { stat } from "node:fs/promises";
 import { Readable } from "node:stream";
-import { getCurrentUser } from "@/lib/auth";
+import { getCurrentAdmin } from "@/lib/auth";
 import { isVideoFilePublic } from "@/lib/content";
 import {
   getMediaAccelRedirectPath,
@@ -24,7 +24,7 @@ async function serveVideo(
   }
 
   if (!isVideoFilePublic(name)) {
-    const user = await getCurrentUser();
+    const user = await getCurrentAdmin();
     if (!user) {
       return new Response("Not Found", { status: 404 });
     }

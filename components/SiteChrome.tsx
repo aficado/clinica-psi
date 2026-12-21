@@ -30,9 +30,10 @@ export function SiteChrome({
   children: ReactNode;
 }) {
   const pathname = usePathname();
-  const isAdmin = pathname?.startsWith("/admin") ?? false;
+  const isBareShell =
+    (pathname?.startsWith("/admin") ?? false) || (pathname?.startsWith("/aula") ?? false);
 
-  if (isAdmin) {
+  if (isBareShell) {
     return <>{children}</>;
   }
 

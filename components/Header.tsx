@@ -10,6 +10,7 @@ import type { PublicChromeProfile } from "@/components/SiteChrome";
 
 const NAV_ITEMS = [
   { href: "/servicios", label: "Servicios" },
+  { href: "/cursos", label: "Cursos" },
   { href: "/actividades", label: "Actividades" },
   { href: "/bienestar", label: "Preventivo" },
   { href: "/nosotros", label: "Sobre mí" },

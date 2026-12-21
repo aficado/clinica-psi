@@ -1,8 +1,8 @@
 # GEMINI.md — Contexto del proyecto `raiz-viva`
 
-> **Plataforma integral de 1 profesional de terapia (v2.1 — Roadmap Spec-Kit).**
+> **Plataforma integral de 1 profesional de terapia + LMS (v2.2 — Fases 1 y 2 completadas).**
 > **Ruta:** `/home/aficado/raiz-viva` · **Launcher SSD:** `/home/aficado/levan.sh`
-> **Especificación formal:** [specs/001-plataforma-clinica/spec.md](./specs/001-plataforma-clinica/spec.md) · [plan.md](./specs/001-plataforma-clinica/plan.md) · [tasks.md](./specs/001-plataforma-clinica/tasks.md)
+> **Especificación y arquitectura:** [spec.md](./specs/001-plataforma-clinica/spec.md) · [plan.md](./specs/001-plataforma-clinica/plan.md) · [lms-architecture.md](./specs/001-plataforma-clinica/lms-architecture.md) · [tasks.md](./specs/001-plataforma-clinica/tasks.md)
 
 ---
 
@@ -18,12 +18,12 @@ Aplicación monolítica modular en Next.js 15 + `node:sqlite` (WAL) + almacenami
 5. **Cumplimiento legal**: aviso visible de carácter informativo (no sustituye diagnóstico médico) en todo contenido gratuito y aviso de privacidad LFPDPPP actualizado para pacientes y alumnos.
 6. **Panel admin (`/admin`)**: autenticación real en BD y 5 secciones operativas (`Inicio`, `Agenda`, `Servicios`, `Contenido`, `Perfil y sitio`) + `/admin/registro`.
 
-### Fase 2 — Diferida hasta validar Fase 1 en local (LMS núcleo + VPS)
-1. Cuentas de alumno (`role = student`, autorregistro) separadas del admin.
-2. Cursos → módulos → lecciones en video autohospedado privado (streaming autenticado únicamente con inscripción activa).
-3. Cobro manual externo: el admin activa o revoca inscripciones con 1 clic en `/admin/cursos`.
-4. Seguimiento persistente de avance por lección (% progreso).
-5. Paquete de despliegue VPS (Nginx con `X-Accel-Redirect`, HTTPS, backups automáticos SQLite + `storage/`, cron de correos).
+### Fase 2 — Completada (LMS núcleo + paquete VPS Nginx)
+1. Cuentas de alumno (`role = student`, autorregistro en `/aula/registro`) separadas del admin; todos los endpoints y rutas de admin blindados con `getCurrentAdmin()`.
+2. Mismo login de admin (`/admin/login`) con apartado separado **Academia · LMS** (`/admin/lms`, `/admin/lms/inscripciones`) y vista previa directa en `/aula`.
+3. Cursos → módulos → lecciones en video autohospedado privado (`/api/lms/video/[lessonId]`, HTTP `206 Range` local / `X-Accel-Redirect` Nginx, clases muestra `isPreview` en `/cursos/[slug]`).
+4. Cobro manual externo (`3A`): activación/revocación de inscripciones en 1 clic desde `/admin/lms/inscripciones` y seguimiento persistente de avance por lección (`%` + `last_lesson_id`).
+5. Paquete de despliegue VPS en `deploy/` (`nginx.conf`, `raiz-viva.service`, `backup-sqlite.sh`, `README-VPS.md`).
 
 ### Excluido de Fase 1 y MVP Fase 2 (diferido a Fase 3)
 - Constancias PDF, pasarelas de pago automáticas (Stripe/Mercado Pago), multi-profesional, GSAP/Three.js, embeds de YouTube/Vimeo (todo video se autohospeda detrás de `MediaProvider` hoy, migrable a Bunny/R2 después sin cambiar UI).
@@ -56,6 +56,8 @@ npm run notifications    # procesa cola de correos vencidos (carga .env.local)
 | **Storage e imágenes** | `lib/storage.ts`, `app/api/media/upload`, `app/api/uploads/[name]` | Imágenes JPG/PNG/WebP ≤ 5 MB por magic bytes fuera de `public/` (`./storage/uploads/`). Borrado físico al reemplazar. |
 | **Video autohospedado** | `lib/media.ts`, `app/api/media/video/*` | `MediaProvider`: tope 300 MB, magic bytes + `ffprobe`, compresión `ffmpeg` (H.264 720p + `faststart`) a `./storage/videos/`, streaming `HTTP 206 Range` en local y `X-Accel-Redirect` con `MEDIA_ACCEL_PREFIX` en Nginx VPS. |
 | **Contenido gratuito** | `lib/content.ts`, `app/actividades/*`, `app/bienestar/*`, `app/[directSlug]` | Categorías, videos de actividades, artículos/videos preventivos, acceso directo oculto `noindex`. |
+| **LMS núcleo** | `lib/lms.ts`, `lib/actions-lms.ts`, `app/cursos/*`, `app/aula/*`, `app/admin/lms/*`, `app/api/lms/video/[lessonId]` | Cursos, módulos, lecciones, inscripciones manuales (`3A`), progreso persistente, reproductor Master-Detail y streaming privado autenticado. |
+| **Despliegue VPS** | `deploy/{nginx.conf,raiz-viva.service,backup-sqlite.sh,README-VPS.md}` | Nginx con `X-Accel-Redirect` (`/internal-videos/`), `310m` upload, `systemd` y backup online SQLite WAL + `storage/`. |
 | **Correo** | `lib/mailer.ts`, `scripts/process-notifications.mjs` | Resend o SMTP con timeout, bloqueo atómico (`locked_at`) y tope de 5 intentos. |
 | **Server Actions** | `lib/actions.ts` | Validación Zod, rate limit (`lib/rate-limit.ts`), `requireAdmin()`, auditoría (`lib/audit.ts`) y `revalidatePath`. |
 

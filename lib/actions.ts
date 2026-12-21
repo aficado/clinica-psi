@@ -91,8 +91,14 @@ export async function loginAction(email: string, password: string): Promise<Acti
   }
 
   const user = authenticateUser(normalizedEmail, parsed.data.password);
-  if (!user) {
-    logAudit({ email: normalizedEmail, role: "anonimo" }, "auth.login-fallido", "session", null, ip);
+  if (!user || user.role !== "admin") {
+    logAudit(
+      { email: normalizedEmail, role: user ? user.role : "anonimo" },
+      "auth.login-fallido",
+      "session",
+      null,
+      ip,
+    );
     return { ok: false, error: "Credenciales incorrectas." };
   }
 

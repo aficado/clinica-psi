@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { getCurrentUser } from "@/lib/auth";
+import { getCurrentAdmin } from "@/lib/auth";
 import { listAllContent, listCategories } from "@/lib/content";
 import { getSiteProfile } from "@/lib/profile";
 import { ContentAdmin } from "@/components/admin/ContentAdmin";
@@ -7,7 +7,7 @@ import { ContentAdmin } from "@/components/admin/ContentAdmin";
 export const dynamic = "force-dynamic";
 
 export default async function AdminContentPage() {
-  const user = await getCurrentUser();
+  const user = await getCurrentAdmin();
   if (!user) {
     redirect("/admin/login?next=/admin/contenido");
   }

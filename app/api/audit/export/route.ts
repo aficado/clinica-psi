@@ -1,12 +1,12 @@
 import { NextResponse } from "next/server";
-import { getCurrentUser } from "@/lib/auth";
+import { getCurrentAdmin } from "@/lib/auth";
 import { formatAuditExport, queryAuditLogs } from "@/lib/audit";
 import { getSiteProfile } from "@/lib/profile";
 import { ISO_DATE_RE, zonedToUtcMs } from "@/lib/tz";
 
 export async function GET(request: Request) {
-  const user = await getCurrentUser();
-  if (!user || user.role !== "admin") {
+  const user = await getCurrentAdmin();
+  if (!user) {
     return NextResponse.json({ error: "No autorizado." }, { status: 401 });
   }
 

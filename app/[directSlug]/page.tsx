@@ -88,6 +88,18 @@ export default async function DirectAccessPage({
       icon: "leaf",
     },
     {
+      href: "/cursos",
+      label: "Cursos y clases",
+      description: "Aprende nuestras prácticas paso a paso",
+      icon: "sun",
+    },
+    {
+      href: "/aula",
+      label: "Aula de alumnos",
+      description: "Entrar a tus cursos activos y continuar donde te quedaste",
+      icon: "user",
+    },
+    {
       href: "/actividades",
       label: "Actividades gratuitas",
       description: "Respiración, movilidad y movimiento en video",

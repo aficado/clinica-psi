@@ -6,6 +6,7 @@ const SESSION_COOKIE = "rv_session";
 const INDEXABLE_ROOTS = new Set([
   "",
   "servicios",
+  "cursos",
   "actividades",
   "bienestar",
   "agendar",
@@ -42,6 +43,20 @@ export function middleware(request: NextRequest) {
     const hasCookie = Boolean(request.cookies.get(SESSION_COOKIE)?.value);
     if (!hasCookie) {
       const loginUrl = new URL("/admin/login", request.url);
+      loginUrl.searchParams.set("next", pathname);
+      return applySecurityHeaders(NextResponse.redirect(loginUrl), pathname);
+    }
+  }
+
+  // Guardia rápida de borde para /aula (la verificación criptográfica y de inscripción corre en servidor)
+  if (
+    (pathname === "/aula" || pathname.startsWith("/aula/")) &&
+    pathname !== "/aula/login" &&
+    pathname !== "/aula/registro"
+  ) {
+    const hasCookie = Boolean(request.cookies.get(SESSION_COOKIE)?.value);
+    if (!hasCookie) {
+      const loginUrl = new URL("/aula/login", request.url);
       loginUrl.searchParams.set("next", pathname);
       return applySecurityHeaders(NextResponse.redirect(loginUrl), pathname);
     }

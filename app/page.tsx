@@ -1,13 +1,21 @@
 import Link from "next/link";
 import { listCategories, listPublicContent } from "@/lib/content";
+import { listPublicCourses, type CourseLevel } from "@/lib/lms";
 import { getSiteProfile } from "@/lib/profile";
 import { listVisibleServices, type ServiceItem } from "@/lib/services";
-import { cleanDigits, formatPriceMxn, modalityLabel, waLink } from "@/lib/utils";
+import { cleanDigits, formatDurationSummary, formatPriceMxn, modalityLabel, waLink } from "@/lib/utils";
 import { formatVideoDuration } from "@/components/VideoPlayer";
 import { Button, Card, Container, Icon, SectionTitle } from "@/components/ui";
 import { MapBlock } from "@/components/MapBlock";
 
 export const dynamic = "force-dynamic";
+
+const COURSE_LEVEL_LABELS: Record<CourseLevel, string> = {
+  principiante: "Principiante",
+  intermedio: "Intermedio",
+  avanzado: "Avanzado",
+  todos: "Todos los niveles",
+};
 
 function groupByCategory(services: ServiceItem[]): Array<{ category: string; items: ServiceItem[] }> {
   const map = new Map<string, ServiceItem[]>();
@@ -26,6 +34,7 @@ export default function HomePage() {
   const groups = groupByCategory(services);
   const showCategoryHeadings = groups.length > 1;
 
+  const courses = listPublicCourses().slice(0, 3);
   const activityItems = listPublicContent("actividad", { limit: 3 });
   const preventiveItems = listPublicContent("preventivo", { limit: 3 });
   const activityCategories = listCategories("actividad", { onlyVisible: true });
@@ -209,8 +218,125 @@ export default function HomePage() {
       </section>
 
       <section
-        id="recursos"
+        id="cursos"
         className="scroll-mt-20 border-t border-ink/10 bg-mist/40 py-16 sm:py-20"
+      >
+        <Container>
+          <div className="flex flex-wrap items-end justify-between gap-4">
+            <SectionTitle
+              title="Cursos y formación"
+              description="Clases grabadas paso a paso para practicar y profundizar a tu ritmo desde casa."
+            />
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm">
+              <Link
+                href="/cursos"
+                className="font-medium text-sage hover:text-sage-dark"
+              >
+                Ver cursos
+              </Link>
+              <Link
+                href="/aula"
+                className="text-ink-soft hover:text-ink"
+              >
+                ¿Ya eres alumno? Ir al aula
+              </Link>
+            </div>
+          </div>
+
+          {courses.length === 0 ? (
+            <Card className="mt-8 p-6 sm:p-8">
+              <p className="font-display text-xl font-medium text-ink">
+                Próximos cursos en preparación
+              </p>
+              <p className="mt-2 max-w-2xl text-sm leading-relaxed text-ink-soft">
+                Aún no hay cursos publicados en el catálogo. Publicaremos aquí cada programa con su
+                temario, duración e inversión. Si ya tienes una cuenta activa, puedes ingresar
+                directo al aula.
+              </p>
+              <div className="mt-6 flex flex-wrap gap-3">
+                <Button href="/cursos" variant="ghost">
+                  Ir al catálogo de cursos
+                </Button>
+                <Button href="/aula" variant="primary">
+                  Ir al aula de alumnos
+                </Button>
+              </div>
+            </Card>
+          ) : (
+            <div className="mt-10 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+              {courses.map((course) => {
+                const price =
+                  course.priceMxn === 0 ? "Gratuito" : formatPriceMxn(course.priceMxn);
+                const duration = formatDurationSummary(course.totalDurationSec);
+                const lessonsLabel =
+                  course.lessonCount === 1
+                    ? "1 lección"
+                    : `${course.lessonCount} lecciones`;
+                const summary = course.subtitle || course.description;
+
+                return (
+                  <Card
+                    as="article"
+                    key={course.id}
+                    className="flex h-full flex-col overflow-hidden transition-colors hover:border-sage/50"
+                  >
+                    {course.coverImageUrl ? (
+                      <div className="aspect-16/10 overflow-hidden bg-mist/60">
+                        <img
+                          src={course.coverImageUrl}
+                          alt={course.title}
+                          className="h-full w-full object-cover"
+                        />
+                      </div>
+                    ) : null}
+                    <div className="flex flex-1 flex-col p-6">
+                      <p className="mb-2 text-xs font-medium text-sage">
+                        {COURSE_LEVEL_LABELS[course.level]}
+                      </p>
+                      <h3 className="font-display text-xl font-medium leading-snug text-ink">
+                        <Link
+                          href={`/cursos/${course.slug}`}
+                          className="no-underline hover:text-sage"
+                        >
+                          {course.title}
+                        </Link>
+                      </h3>
+                      {summary ? (
+                        <p className="mt-2.5 line-clamp-3 text-sm leading-relaxed text-ink-soft">
+                          {summary}
+                        </p>
+                      ) : null}
+
+                      <div className="mt-auto pt-6">
+                        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-ink/10 pt-4 text-xs text-ink-soft tabular-nums">
+                          <span>
+                            {duration ? `${lessonsLabel} · ${duration}` : lessonsLabel}
+                          </span>
+                          {price ? (
+                            <span className="font-medium text-ink">{price}</span>
+                          ) : null}
+                        </div>
+                        <div className="mt-4 flex items-center justify-between gap-4 text-sm font-medium">
+                          <Link
+                            href={`/cursos/${course.slug}`}
+                            className="text-sage hover:text-sage-dark"
+                          >
+                            Ver curso
+                          </Link>
+                        </div>
+                      </div>
+                    </div>
+                  </Card>
+                );
+              })}
+            </div>
+          )}
+        </Container>
+      </section>
+
+      <section
+        id="recursos"
+        className="scroll-mt-20 border-t border-ink/10 py-16 sm:py-20"
       >
         <Container>
           <SectionTitle
@@ -423,7 +549,7 @@ export default function HomePage() {
         </Container>
       </section>
 
-      <section className="border-t border-ink/10 py-16 sm:py-20">
+      <section className="border-t border-ink/10 bg-mist/40 py-16 sm:py-20">
         <Container>
           <div className="grid items-center gap-10 md:grid-cols-[minmax(0,0.75fr)_minmax(0,1.25fr)] lg:gap-16">
             <div className="mx-auto w-full max-w-xs overflow-hidden rounded-2xl border border-ink/10 bg-white p-2 md:mx-0 md:max-w-none">
@@ -467,7 +593,7 @@ export default function HomePage() {
         </Container>
       </section>
 
-      <section className="border-t border-ink/10 bg-mist/40 py-16 sm:py-20">
+      <section className="border-t border-ink/10 py-16 sm:py-20">
         <Container>
           <div className="grid gap-10 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] lg:items-start lg:gap-14">
             <div>

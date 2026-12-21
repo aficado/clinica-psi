@@ -22,6 +22,9 @@ const navIcons = {
   layers: "M12 3 3 8l9 5 9-5-9-5zm-9 9 9 5 9-5M3 16l9 5 9-5",
   video: "M4 6a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6zm13 4 4-2.5v9L17 14",
   user: "M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm-8 10a8 8 0 0 1 16 0",
+  book: "M4 19.5A2.5 2.5 0 0 1 6.5 17H20M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z",
+  users: "M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm13 10v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75",
+  play: "M5 3l14 9-14 9V3z",
   external: "M14 4h6v6m0-6L10 14M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5",
   logout: "M15 4h4a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-4M10 17l5-5-5-5M15 12H3",
   menu: "M4 6h16M4 12h16M4 18h16",
@@ -46,7 +49,15 @@ function NavIcon({ name, className }: { name: keyof typeof navIcons; className?:
   );
 }
 
-const NAV_ITEMS: Array<{ href: string; label: string; icon: keyof typeof navIcons; exact?: boolean }> = [
+interface NavItem {
+  href: string;
+  label: string;
+  icon: keyof typeof navIcons;
+  exact?: boolean;
+  external?: boolean;
+}
+
+const CLINIC_NAV_ITEMS: NavItem[] = [
   { href: "/admin", label: "Inicio", icon: "home", exact: true },
   { href: "/admin/agenda", label: "Agenda", icon: "calendar" },
   { href: "/admin/servicios", label: "Servicios", icon: "layers" },
@@ -54,13 +65,21 @@ const NAV_ITEMS: Array<{ href: string; label: string; icon: keyof typeof navIcon
   { href: "/admin/perfil", label: "Perfil y sitio", icon: "user" },
 ];
 
+const LMS_NAV_ITEMS: NavItem[] = [
+  { href: "/admin/lms", label: "Cursos y temario", icon: "book", exact: true },
+  { href: "/admin/lms/inscripciones", label: "Inscripciones", icon: "users" },
+  { href: "/aula", label: "Vista previa Aula", icon: "play", external: true },
+];
+
 export function AdminShell({
   user,
   brandName,
+  pendingEnrollments,
   children,
 }: {
   user: AdminUserSummary;
   brandName: string;
+  pendingEnrollments?: number;
   children: ReactNode;
 }) {
   const pathname = usePathname();
@@ -71,8 +90,63 @@ export function AdminShell({
     return pathname === href || pathname.startsWith(`${href}/`);
   };
 
+  function renderNavItem(item: NavItem) {
+    if (item.external) {
+      return (
+        <Link
+          key={item.href}
+          href={item.href}
+          target="_blank"
+          rel="noopener noreferrer"
+          onClick={() => setDrawerOpen(false)}
+          className="no-underline flex h-9 items-center justify-between gap-2 rounded-lg px-3 text-sm text-ink-soft transition-colors hover:bg-sand hover:text-ink"
+        >
+          <span className="flex min-w-0 items-center gap-2.5">
+            <NavIcon name={item.icon} className="text-ink-soft" />
+            <span className="truncate">{item.label}</span>
+          </span>
+          <NavIcon name="external" className="h-3.5 w-3.5 text-ink-soft/70" />
+        </Link>
+      );
+    }
+
+    const active = isActive(item.href, item.exact);
+    const showPendingBadge =
+      item.href === "/admin/lms/inscripciones" &&
+      typeof pendingEnrollments === "number" &&
+      pendingEnrollments > 0;
+
+    return (
+      <Link
+        key={item.href}
+        href={item.href}
+        onClick={() => setDrawerOpen(false)}
+        aria-current={active ? "page" : undefined}
+        className={cn(
+          "no-underline flex h-9 items-center justify-between gap-2 rounded-lg px-3 text-sm transition-colors",
+          active
+            ? "bg-mist font-medium text-ink"
+            : "text-ink-soft hover:bg-sand hover:text-ink",
+        )}
+      >
+        <span className="flex min-w-0 items-center gap-2.5">
+          <NavIcon
+            name={item.icon}
+            className={active ? "text-sage" : "text-ink-soft"}
+          />
+          <span className="truncate">{item.label}</span>
+        </span>
+        {showPendingBadge ? (
+          <span className="shrink-0 rounded-full border border-terracotta/40 bg-terracotta/15 px-1.5 py-0.5 text-[11px] font-medium tabular-nums leading-none text-ink">
+            {pendingEnrollments}
+          </span>
+        ) : null}
+      </Link>
+    );
+  }
+
   return (
-    <div className="min-h-screen bg-sand text-ink overflow-x-hidden">
+    <div className="min-h-screen overflow-x-hidden bg-sand text-ink">
       {/* Barra móvil */}
       <header className="fixed inset-x-0 top-0 z-30 flex h-16 items-center justify-between border-b border-ink/10 bg-white/95 px-4 backdrop-blur lg:hidden">
         <div className="flex min-w-0 items-center gap-3">
@@ -113,7 +187,7 @@ export function AdminShell({
         )}
       >
         {/* Cabecera de marca */}
-        <div className="flex h-16 items-center justify-between border-b border-ink/10 px-4">
+        <div className="flex h-16 shrink-0 items-center justify-between border-b border-ink/10 px-4">
           <Link
             href="/admin"
             onClick={() => setDrawerOpen(false)}
@@ -139,31 +213,23 @@ export function AdminShell({
           </button>
         </div>
 
-        {/* Enlaces principales (5) */}
-        <nav className="flex-1 space-y-1 p-3">
-          {NAV_ITEMS.map((item) => {
-            const active = isActive(item.href, item.exact);
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                onClick={() => setDrawerOpen(false)}
-                aria-current={active ? "page" : undefined}
-                className={cn(
-                  "no-underline flex h-9 items-center gap-2.5 rounded-lg px-3 text-sm transition-colors",
-                  active
-                    ? "bg-mist font-medium text-ink"
-                    : "text-ink-soft hover:bg-sand hover:text-ink",
-                )}
-              >
-                <NavIcon
-                  name={item.icon}
-                  className={active ? "text-sage" : "text-ink-soft"}
-                />
-                <span className="truncate">{item.label}</span>
-              </Link>
-            );
-          })}
+        {/* Navegación dividida en Clínica y Academia · LMS */}
+        <nav className="flex-1 overflow-y-auto p-3">
+          <div>
+            <p className="mb-1.5 px-3 text-[11px] font-medium uppercase tracking-wider text-ink-soft">
+              Clínica
+            </p>
+            <div className="space-y-1">{CLINIC_NAV_ITEMS.map(renderNavItem)}</div>
+          </div>
+
+          <div className="my-4 border-t border-ink/10" />
+
+          <div>
+            <p className="mb-1.5 px-3 text-[11px] font-medium uppercase tracking-wider text-sage">
+              Academia · LMS
+            </p>
+            <div className="space-y-1">{LMS_NAV_ITEMS.map(renderNavItem)}</div>
+          </div>
 
           <div className="my-4 border-t border-ink/10" />
 
@@ -180,7 +246,7 @@ export function AdminShell({
         </nav>
 
         {/* Pie del sidebar: tema, usuario y salir */}
-        <div className="border-t border-ink/10 p-3 space-y-3">
+        <div className="shrink-0 space-y-3 border-t border-ink/10 p-3">
           <div className="flex items-center justify-between gap-2 px-1">
             <span className="text-xs text-ink-soft">Apariencia</span>
             <ThemeToggle className="min-h-8 min-w-8 rounded-lg border-ink/10 px-2 py-1" />

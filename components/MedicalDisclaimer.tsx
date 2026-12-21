@@ -1,7 +1,20 @@
 import { Icon } from "@/components/ui";
 import { cn } from "@/lib/utils";
 
-export function MedicalDisclaimer({ className }: { className?: string }) {
+const DISCLAIMER_TEXT = {
+  contenido:
+    "Los videos de actividades y la información preventiva tienen fines exclusivamente educativos y de bienestar general. No sustituyen valoración, diagnóstico ni tratamiento médico o psicológico individual.",
+  curso:
+    "Los cursos, videos y materiales educativos de esta plataforma tienen fines exclusivamente informativos y formativos; no sustituyen valoración, diagnóstico ni tratamiento médico o psicológico individual.",
+} as const;
+
+export function MedicalDisclaimer({
+  className,
+  context = "contenido",
+}: {
+  className?: string;
+  context?: "contenido" | "curso";
+}) {
   return (
     <aside
       aria-label="Aviso informativo"
@@ -15,7 +28,7 @@ export function MedicalDisclaimer({ className }: { className?: string }) {
         <div className="space-y-1">
           <p className="text-sm font-medium text-ink">Aviso informativo</p>
           <p className="text-xs leading-relaxed text-ink-soft sm:text-sm">
-            Los videos de actividades y la información preventiva tienen fines exclusivamente educativos y de bienestar general. No sustituyen valoración, diagnóstico ni tratamiento médico o psicológico individual.
+            {DISCLAIMER_TEXT[context]}
           </p>
         </div>
       </div>

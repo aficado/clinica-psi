@@ -19,6 +19,7 @@ interface Migration {
   version: number;
   name: string;
   sql: string;
+  disableForeignKeys?: boolean;
 }
 
 const MIGRATIONS: Migration[] = [
@@ -225,6 +226,109 @@ const MIGRATIONS: Migration[] = [
         ON content_items(video_file) WHERE video_file != '';
     `,
   },
+  {
+    version: 3,
+    name: "003_lms_core",
+    disableForeignKeys: true,
+    sql: `
+      CREATE TABLE users_new (
+        id            INTEGER PRIMARY KEY AUTOINCREMENT,
+        email         TEXT NOT NULL UNIQUE,
+        password_hash TEXT NOT NULL,
+        full_name     TEXT NOT NULL,
+        phone         TEXT NOT NULL DEFAULT '',
+        role          TEXT NOT NULL DEFAULT 'student' CHECK (role IN ('admin', 'student')),
+        active        INTEGER NOT NULL DEFAULT 1,
+        created_at    INTEGER NOT NULL,
+        updated_at    INTEGER NOT NULL
+      );
+      INSERT INTO users_new (id, email, password_hash, full_name, phone, role, active, created_at, updated_at)
+        SELECT id, email, password_hash, full_name, '', role, active, created_at, updated_at FROM users;
+      DROP TABLE users;
+      ALTER TABLE users_new RENAME TO users;
+
+      CREATE TABLE IF NOT EXISTS courses (
+        id              INTEGER PRIMARY KEY AUTOINCREMENT,
+        slug            TEXT NOT NULL UNIQUE,
+        title           TEXT NOT NULL,
+        subtitle        TEXT NOT NULL DEFAULT '',
+        description     TEXT NOT NULL,
+        outcomes_json   TEXT NOT NULL DEFAULT '[]',
+        level           TEXT NOT NULL DEFAULT 'todos' CHECK (level IN ('principiante', 'intermedio', 'avanzado', 'todos')),
+        price_mxn       INTEGER,
+        cover_image_url TEXT NOT NULL DEFAULT '',
+        status          TEXT NOT NULL DEFAULT 'borrador' CHECK (status IN ('borrador', 'publicado')),
+        position        INTEGER NOT NULL DEFAULT 0,
+        published_at    INTEGER,
+        created_at      INTEGER NOT NULL,
+        updated_at      INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS ix_courses_pub
+        ON courses(status, position, published_at DESC);
+
+      CREATE TABLE IF NOT EXISTS course_modules (
+        id          INTEGER PRIMARY KEY AUTOINCREMENT,
+        course_id   INTEGER NOT NULL REFERENCES courses(id) ON DELETE CASCADE,
+        title       TEXT NOT NULL,
+        description TEXT NOT NULL DEFAULT '',
+        position    INTEGER NOT NULL DEFAULT 0,
+        created_at  INTEGER NOT NULL,
+        updated_at  INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS ix_modules_course
+        ON course_modules(course_id, position);
+
+      CREATE TABLE IF NOT EXISTS course_lessons (
+        id                 INTEGER PRIMARY KEY AUTOINCREMENT,
+        course_id          INTEGER NOT NULL REFERENCES courses(id) ON DELETE CASCADE,
+        module_id          INTEGER NOT NULL REFERENCES course_modules(id) ON DELETE CASCADE,
+        slug               TEXT NOT NULL,
+        title              TEXT NOT NULL,
+        summary            TEXT NOT NULL DEFAULT '',
+        body_markdown      TEXT NOT NULL DEFAULT '',
+        video_file         TEXT NOT NULL DEFAULT '',
+        video_duration_sec INTEGER NOT NULL DEFAULT 0 CHECK (video_duration_sec >= 0),
+        video_size_bytes   INTEGER NOT NULL DEFAULT 0 CHECK (video_size_bytes >= 0),
+        is_preview         INTEGER NOT NULL DEFAULT 0,
+        position           INTEGER NOT NULL DEFAULT 0,
+        created_at         INTEGER NOT NULL,
+        updated_at         INTEGER NOT NULL,
+        UNIQUE(course_id, slug)
+      );
+      CREATE INDEX IF NOT EXISTS ix_lessons_module
+        ON course_lessons(module_id, position);
+      CREATE INDEX IF NOT EXISTS ix_lessons_video
+        ON course_lessons(video_file) WHERE video_file != '';
+
+      CREATE TABLE IF NOT EXISTS enrollments (
+        id             INTEGER PRIMARY KEY AUTOINCREMENT,
+        user_id        INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        course_id      INTEGER NOT NULL REFERENCES courses(id) ON DELETE CASCADE,
+        status         TEXT NOT NULL DEFAULT 'pendiente' CHECK (status IN ('pendiente', 'activa', 'revocada')),
+        payment_note   TEXT NOT NULL DEFAULT '',
+        last_lesson_id INTEGER,
+        requested_at   INTEGER NOT NULL,
+        activated_at   INTEGER,
+        revoked_at     INTEGER,
+        updated_at     INTEGER NOT NULL,
+        UNIQUE(user_id, course_id)
+      );
+      CREATE INDEX IF NOT EXISTS ix_enrollments_user
+        ON enrollments(user_id, status);
+      CREATE INDEX IF NOT EXISTS ix_enrollments_status
+        ON enrollments(status, requested_at DESC);
+
+      CREATE TABLE IF NOT EXISTS lesson_progress (
+        user_id      INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        lesson_id    INTEGER NOT NULL REFERENCES course_lessons(id) ON DELETE CASCADE,
+        course_id    INTEGER NOT NULL REFERENCES courses(id) ON DELETE CASCADE,
+        completed_at INTEGER NOT NULL,
+        PRIMARY KEY (user_id, lesson_id)
+      );
+      CREATE INDEX IF NOT EXISTS ix_progress_user_course
+        ON lesson_progress(user_id, course_id);
+    `,
+  },
 ];
 
 let instance: DatabaseSync | null = null;
@@ -247,16 +351,31 @@ function applyMigrations(conn: DatabaseSync): void {
 
   for (const m of MIGRATIONS) {
     if (applied.has(m.version)) continue;
-    conn.exec("BEGIN IMMEDIATE");
+    if (m.disableForeignKeys) {
+      conn.exec("PRAGMA foreign_keys = OFF;");
+    }
     try {
-      conn.exec(m.sql);
-      conn
-        .prepare("INSERT INTO schema_migrations (version, name, applied_at) VALUES (?, ?, ?)")
-        .run(m.version, m.name, Date.now());
-      conn.exec("COMMIT");
-    } catch (err) {
-      conn.exec("ROLLBACK");
-      throw err;
+      conn.exec("BEGIN IMMEDIATE");
+      try {
+        conn.exec(m.sql);
+        conn
+          .prepare("INSERT INTO schema_migrations (version, name, applied_at) VALUES (?, ?, ?)")
+          .run(m.version, m.name, Date.now());
+        conn.exec("COMMIT");
+      } catch (err) {
+        conn.exec("ROLLBACK");
+        throw err;
+      }
+    } finally {
+      if (m.disableForeignKeys) {
+        conn.exec("PRAGMA foreign_keys = ON;");
+        const fkErrors = conn.prepare("PRAGMA foreign_key_check;").all();
+        if (fkErrors.length > 0) {
+          throw new Error(
+            `Error de integridad referencial tras migración ${m.name}: ${JSON.stringify(fkErrors)}`,
+          );
+        }
+      }
     }
   }
 }

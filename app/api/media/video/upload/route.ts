@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { NextResponse } from "next/server";
 import { logAudit } from "@/lib/audit";
-import { getCurrentUser } from "@/lib/auth";
+import { getCurrentAdmin } from "@/lib/auth";
 import { MAX_VIDEO_BYTES, processUploadedVideoFromTempFile } from "@/lib/media";
 import { checkRateLimit } from "@/lib/rate-limit";
 
@@ -66,8 +66,8 @@ async function streamToTempFile(
 }
 
 export async function POST(request: Request) {
-  const user = await getCurrentUser();
-  if (!user || user.role !== "admin") {
+  const user = await getCurrentAdmin();
+  if (!user) {
     return NextResponse.json({ ok: false, error: "No autorizado." }, { status: 401 });
   }
 

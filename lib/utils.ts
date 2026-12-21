@@ -35,6 +35,18 @@ export function formatPriceMxn(price: number | null | undefined): string | null 
   }).format(price);
 }
 
+/** Formatea una duración total en segundos con consistencia aritmética (< 60 s exacto). */
+export function formatDurationSummary(totalSec: number): string {
+  if (!Number.isFinite(totalSec) || totalSec <= 0) return "";
+  const roundedSec = Math.round(totalSec);
+  if (roundedSec < 60) return `${roundedSec} s`;
+  const totalMin = Math.round(roundedSec / 60);
+  if (totalMin < 60) return `${totalMin} min`;
+  const hours = Math.floor(totalMin / 60);
+  const mins = totalMin % 60;
+  return mins > 0 ? `${hours} h ${mins} min` : `${hours} h`;
+}
+
 /** Escapa `<` para impedir ruptura de `<script type="application/ld+json">` (XSS). */
 export function safeJsonLd(data: unknown): string {
   return JSON.stringify(data).replace(/</g, "\\u003c");
