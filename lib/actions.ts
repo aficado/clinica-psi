@@ -10,6 +10,7 @@ import {
   clearSessionCookie,
   createDbSession,
   getClientIp,
+  getUserFromSessionToken,
   requireAdmin,
   revokeSessionToken,
   setSessionCookie,
@@ -104,6 +105,10 @@ export async function loginAction(email: string, password: string): Promise<Acti
 export async function logoutAction(): Promise<void> {
   const store = await cookies();
   const raw = store.get(SESSION_COOKIE_NAME)?.value;
+  const user = getUserFromSessionToken(raw);
+  if (user) {
+    logAudit({ email: user.email, role: user.role }, "auth.logout", "session", String(user.id));
+  }
   revokeSessionToken(raw);
   await clearSessionCookie();
   redirect("/admin/login");
@@ -117,7 +122,7 @@ export async function fetchMonthAvailabilityAction(
   year: number,
   month: number,
   serviceId?: number,
-  excludeAppointmentId?: number,
+  excludeToken?: string,
 ): Promise<{ ok: true; days: DaySlots[] } | { ok: false; error: string }> {
   if (!Number.isInteger(year) || !Number.isInteger(month) || month < 1 || month > 12) {
     return { ok: false, error: "Mes inválido." };
@@ -126,17 +131,33 @@ export async function fetchMonthAvailabilityAction(
   const rl = checkRateLimit(`avail:${ip}`, 120, 60_000);
   if (!rl.ok) return { ok: false, error: "Demasiadas consultas. Intenta en unos segundos." };
 
+  let excludeAppointmentId: number | undefined;
+  if (excludeToken?.trim()) {
+    const appt = getAppointmentByToken(excludeToken.trim());
+    if (appt && appt.status === "confirmada") {
+      excludeAppointmentId = appt.id;
+    }
+  }
+
   return { ok: true, days: monthSchedule(year, month, serviceId, excludeAppointmentId) };
 }
 
 export async function fetchDayAvailabilityAction(
   dateIso: string,
   serviceId?: number,
-  excludeAppointmentId?: number,
+  excludeToken?: string,
 ): Promise<{ ok: true; day: DaySlots } | { ok: false; error: string }> {
   const ip = await getClientIp();
   const rl = checkRateLimit(`avail:${ip}`, 120, 60_000);
   if (!rl.ok) return { ok: false, error: "Demasiadas consultas. Intenta en unos segundos." };
+
+  let excludeAppointmentId: number | undefined;
+  if (excludeToken?.trim()) {
+    const appt = getAppointmentByToken(excludeToken.trim());
+    if (appt && appt.status === "confirmada") {
+      excludeAppointmentId = appt.id;
+    }
+  }
 
   return { ok: true, day: daySlotsFor(dateIso, serviceId, excludeAppointmentId) };
 }

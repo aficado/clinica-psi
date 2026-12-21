@@ -441,4 +441,93 @@ describe("raiz-viva core integration tests", () => {
       .get(created.appointmentId) as { c: number };
     assert.equal(cancelNotif.c, 1);
   });
+
+  it("11. blocks rescheduling to the exact same date and hour (backend + daySlotsFor current flag)", () => {
+    const day = nextWeekdayFrom(addDaysIso(baseDay, 14), 1); // Lunes +2 semanas
+
+    const created = createAppointment({
+      serviceId: shortServiceId,
+      modality: "presencial",
+      dateIso: day,
+      hour: 10,
+      patientName: "Paciente Reprogramar Misma Hora",
+      patientEmail: "misma-hora@example.com",
+      patientPhone: "",
+      note: "",
+      consent: true,
+    });
+    assert.equal(created.ok, true);
+    if (!created.ok) return;
+
+    // En daySlotsFor con excludeAppointmentId, la hora 10 debe venir marcada como current=true y taken=true
+    const slots = daySlotsFor(day, shortServiceId, created.appointmentId);
+    const h10 = slots.hours.find((h) => h.hour === 10);
+    const h11 = slots.hours.find((h) => h.hour === 11);
+    assert.equal(h10?.taken, true);
+    assert.equal(h10?.current, true);
+    assert.equal(h11?.taken, false);
+    assert.equal(h11?.current, undefined);
+
+    // Intentar reprogramar a la misma fecha y hora DEBE fallar
+    const sameRes = rescheduleAppointment(created.token, day, 10);
+    assert.equal(sameRes.ok, false);
+    if (!sameRes.ok) {
+      assert.match(sameRes.error, /horario actual/i);
+    }
+
+    cancelAppointment(created.token, { enforceCutoff: false });
+  });
+
+  it("12. blocks rescheduling onto an occupied hour or overlapping a 90-min session", () => {
+    const day = nextWeekdayFrom(addDaysIso(baseDay, 14), 2); // Martes +2 semanas
+
+    // Cita A: 90+10 min a las 10:00 (ocupa 10:00 y 11:00)
+    const apptA = createAppointment({
+      serviceId: longServiceId,
+      modality: "presencial",
+      dateIso: day,
+      hour: 10,
+      patientName: "Paciente A 90min",
+      patientEmail: "a90@example.com",
+      patientPhone: "",
+      note: "",
+      consent: true,
+    });
+    assert.equal(apptA.ok, true);
+
+    // Cita B: 50+10 min a las 14:00 (ocupa 14:00)
+    const apptB = createAppointment({
+      serviceId: shortServiceId,
+      modality: "enlinea",
+      dateIso: day,
+      hour: 14,
+      patientName: "Paciente B 50min",
+      patientEmail: "b50@example.com",
+      patientPhone: "",
+      note: "",
+      consent: true,
+    });
+    assert.equal(apptB.ok, true);
+    if (!apptA.ok || !apptB.ok) return;
+
+    // B NO puede reprogramar a 10:00 ni a 11:00 (ocupadas por A)
+    assert.equal(rescheduleAppointment(apptB.token, day, 10).ok, false);
+    assert.equal(rescheduleAppointment(apptB.token, day, 11).ok, false);
+
+    // A (90 min = 2 bloques) NO puede reprogramar a 13:00 (traslaparía con B en 14:00) ni a 14:00
+    assert.equal(rescheduleAppointment(apptA.token, day, 13).ok, false);
+    assert.equal(rescheduleAppointment(apptA.token, day, 14).ok, false);
+
+    // A SÍ puede reprogramar a 11:00 en el mismo día (11:00 y 12:00 quedan libres al soltar 10:00)
+    const moveAdjacent = rescheduleAppointment(apptA.token, day, 11);
+    assert.equal(moveAdjacent.ok, true);
+
+    // Ahora 10:00 quedó libre para B, pero 11:00 y 12:00 están ocupadas por A
+    assert.equal(rescheduleAppointment(apptB.token, day, 11).ok, false);
+    assert.equal(rescheduleAppointment(apptB.token, day, 12).ok, false);
+    assert.equal(rescheduleAppointment(apptB.token, day, 10).ok, true);
+
+    cancelAppointment(apptA.token, { enforceCutoff: false });
+    cancelAppointment(apptB.token, { enforceCutoff: false });
+  });
 });

@@ -73,9 +73,15 @@ export function MiCitaClient({
     }
   }
 
+  const isSameSlot = newDate === appointment.dateIso && newHour === appointment.hour;
+
   async function handleConfirmReschedule() {
     if (!newDate || newHour === null) {
       setFeedback({ kind: "error", text: "Elige una nueva fecha y un horario disponible." });
+      return;
+    }
+    if (isSameSlot) {
+      setFeedback({ kind: "error", text: "Ese ya es tu horario actual. Elige una fecha u hora diferente." });
       return;
     }
     setBusy(true);
@@ -256,7 +262,7 @@ export function MiCitaClient({
               selectedHour={newHour}
               onSelectDate={setNewDate}
               onSelectHour={setNewHour}
-              excludeAppointmentId={appointment.id}
+              excludeToken={appointment.token}
               refreshKey={refreshKey}
             />
           </div>
@@ -268,7 +274,7 @@ export function MiCitaClient({
             <Button
               type="button"
               variant="primary"
-              disabled={busy || !newDate || newHour === null}
+              disabled={busy || !newDate || newHour === null || isSameSlot}
               onClick={handleConfirmReschedule}
             >
               {busy ? "Guardando…" : "Confirmar nuevo horario"}

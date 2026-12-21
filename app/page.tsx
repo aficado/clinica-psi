@@ -350,24 +350,35 @@ export default function HomePage() {
                       <li key={item.id}>
                         <Link
                           href={`/bienestar/${item.slug}`}
-                          className="no-underline group block py-4 transition-colors hover:bg-mist/60 sm:px-2"
+                          className="no-underline group flex items-start gap-4 py-4 transition-colors hover:bg-mist/60 sm:px-2"
                         >
-                          <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-                            <span className="text-xs font-medium text-sage">
-                              {item.categoryName}
-                            </span>
-                            <span className="text-xs text-ink-soft tabular-nums">
-                              {duration ? `${kindLabel} · ${duration}` : kindLabel}
-                            </span>
-                          </div>
-                          <p className="mt-1 font-display text-lg font-medium leading-snug text-ink transition-colors group-hover:text-sage">
-                            {item.title}
-                          </p>
-                          {item.summary ? (
-                            <p className="mt-1 line-clamp-2 text-sm text-ink-soft">
-                              {item.summary}
-                            </p>
+                          {item.coverImageUrl ? (
+                            <div className="h-16 w-24 shrink-0 overflow-hidden rounded-lg border border-ink/10 bg-mist">
+                              <img
+                                src={item.coverImageUrl}
+                                alt={item.title}
+                                className="h-full w-full object-cover"
+                              />
+                            </div>
                           ) : null}
+                          <div className="min-w-0 flex-1">
+                            <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+                              <span className="text-xs font-medium text-sage">
+                                {item.categoryName}
+                              </span>
+                              <span className="text-xs text-ink-soft tabular-nums">
+                                {duration ? `${kindLabel} · ${duration}` : kindLabel}
+                              </span>
+                            </div>
+                            <p className="mt-1 font-display text-lg font-medium leading-snug text-ink transition-colors group-hover:text-sage">
+                              {item.title}
+                            </p>
+                            {item.summary ? (
+                              <p className="mt-1 line-clamp-2 text-sm text-ink-soft">
+                                {item.summary}
+                              </p>
+                            ) : null}
+                          </div>
                         </Link>
                       </li>
                     );

@@ -58,8 +58,11 @@ function formatDuration(sec: number): string {
   return `${mins}:${String(rem).padStart(2, "0")}`;
 }
 
-function formatSizeMb(bytes: number): string {
+function formatFileSize(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes <= 0) return "";
+  if (bytes < 1024 * 1024) {
+    return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  }
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
@@ -192,6 +195,8 @@ export function ContentAdmin({
     if (categoryFilter === "all") return sectionItems;
     return sectionItems.filter((i) => String(i.categoryId) === categoryFilter);
   }, [sectionItems, categoryFilter]);
+  const publishedCount = sectionItems.filter((i) => i.status === "publicado").length;
+  const draftCount = sectionItems.filter((i) => i.status === "borrador").length;
 
   function abortActiveUpload() {
     if (xhrRef.current) {
@@ -628,8 +633,8 @@ export function ContentAdmin({
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex flex-wrap items-center gap-3">
               <p className="text-sm tabular-nums text-ink-soft">
-                {sectionItems.filter((i) => i.status === "publicado").length} publicadas ·{" "}
-                {sectionItems.filter((i) => i.status === "borrador").length} borrador
+                {publishedCount} {publishedCount === 1 ? "publicada" : "publicadas"} ·{" "}
+                {draftCount} {draftCount === 1 ? "borrador" : "borradores"}
               </p>
               {sectionCategories.length > 0 ? (
                 <select
@@ -900,8 +905,8 @@ export function ContentAdmin({
                           {formatDuration(editingItem.videoDurationSec)
                             ? ` · ${formatDuration(editingItem.videoDurationSec)}`
                             : ""}
-                          {formatSizeMb(editingItem.videoSizeBytes)
-                            ? ` · ${formatSizeMb(editingItem.videoSizeBytes)}`
+                          {formatFileSize(editingItem.videoSizeBytes)
+                            ? ` · ${formatFileSize(editingItem.videoSizeBytes)}`
                             : ""}
                         </p>
                         <div className="flex flex-wrap items-center gap-2">
@@ -1102,8 +1107,8 @@ export function ContentAdmin({
                           {item.kind === "video" && formatDuration(item.videoDurationSec)
                             ? ` · ${formatDuration(item.videoDurationSec)}`
                             : ""}
-                          {item.kind === "video" && formatSizeMb(item.videoSizeBytes)
-                            ? ` (${formatSizeMb(item.videoSizeBytes)})`
+                          {item.kind === "video" && formatFileSize(item.videoSizeBytes)
+                            ? ` (${formatFileSize(item.videoSizeBytes)})`
                             : ""}
                           {` · Orden ${item.position}`}
                         </p>

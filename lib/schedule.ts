@@ -50,7 +50,7 @@ export interface DateException {
 
 export interface DaySlots {
   dateIso: string;
-  hours: Array<{ hour: number; taken: boolean }>;
+  hours: Array<{ hour: number; taken: boolean; current?: boolean }>;
   reason: DayReason;
   freeCount: number;
   blockedLabel?: string;
@@ -363,6 +363,7 @@ function computeDaySlots(
   occupiedByDate: Map<string, Set<number>>,
   win: { min: string; max: string },
   requiredSpan: number,
+  currentSlot?: { dateIso: string; hour: number } | null,
 ): DaySlots {
   if (dateIso < win.min || dateIso > win.max) {
     return {
@@ -401,7 +402,7 @@ function computeDaySlots(
   }
 
   const taken = occupiedByDate.get(dateIso) ?? new Set<number>();
-  const hours: Array<{ hour: number; taken: boolean }> = [];
+  const hours: Array<{ hour: number; taken: boolean; current?: boolean }> = [];
 
   // Horas inclusivas: h <= rule.closeHour
   for (let h = rule.openHour; h <= rule.closeHour; h++) {
@@ -421,7 +422,9 @@ function computeDaySlots(
       }
     }
     if (!fitsRuleAndBlocks) continue;
-    hours.push({ hour: h, taken: isTaken });
+
+    const isCurrent = Boolean(currentSlot && currentSlot.dateIso === dateIso && currentSlot.hour === h);
+    hours.push(isCurrent ? { hour: h, taken: true, current: true } : { hour: h, taken: isTaken });
   }
 
   if (hours.length === 0) {
@@ -434,7 +437,7 @@ function computeDaySlots(
     };
   }
 
-  const freeCount = hours.filter((h) => !h.taken).length;
+  const freeCount = hours.filter((h) => !h.taken && !h.current).length;
   return {
     dateIso,
     hours,
@@ -451,12 +454,34 @@ export function monthSchedule(
   month: number,
   serviceId?: number,
   excludeAppointmentId?: number,
+  spanOverride?: number,
 ): DaySlots[] {
   ensureDefaultRules();
   const db = getDb();
   const win = getWindowBounds();
+
+  let currentSlot: { dateIso: string; hour: number } | null = null;
+  let excludedSpan: number | null = null;
+  if (excludeAppointmentId) {
+    const own = db
+      .prepare(
+        `SELECT date_iso, hour, duration_min, buffer_min
+         FROM appointments
+         WHERE id = ? AND status = 'confirmada'
+         LIMIT 1`,
+      )
+      .get(excludeAppointmentId) as
+      | { date_iso: string; hour: number; duration_min: number; buffer_min: number }
+      | undefined;
+    if (own) {
+      currentSlot = { dateIso: own.date_iso, hour: own.hour };
+      excludedSpan = occupiedHourSpan(own.duration_min, own.buffer_min);
+    }
+  }
+
   const svc = serviceId ? getServiceById(serviceId) : null;
-  const requiredSpan = svc ? occupiedHourSpan(svc.durationMin, svc.bufferMin) : 1;
+  const requiredSpan =
+    spanOverride ?? excludedSpan ?? (svc ? occupiedHourSpan(svc.durationMin, svc.bufferMin) : 1);
 
   const last = lastDayOfMonth(year, month);
   const ym = `${year}-${String(month).padStart(2, "0")}`;
@@ -514,17 +539,22 @@ export function monthSchedule(
   const days: DaySlots[] = [];
   for (let d = 1; d <= last; d++) {
     const iso = `${ym}-${String(d).padStart(2, "0")}`;
-    days.push(computeDaySlots(iso, rulesByDow, exceptions, occupied, win, requiredSpan));
+    days.push(computeDaySlots(iso, rulesByDow, exceptions, occupied, win, requiredSpan, currentSlot));
   }
   return days;
 }
 
-export function daySlotsFor(dateIso: string, serviceId?: number, excludeAppointmentId?: number): DaySlots {
+export function daySlotsFor(
+  dateIso: string,
+  serviceId?: number,
+  excludeAppointmentId?: number,
+  spanOverride?: number,
+): DaySlots {
   if (!ISO_DATE_RE.test(dateIso)) {
     return { dateIso, hours: [], reason: "fuera_de_ventana", freeCount: 0 };
   }
   const [year, month] = dateIso.split("-").map(Number);
-  const days = monthSchedule(year, month, serviceId, excludeAppointmentId);
+  const days = monthSchedule(year, month, serviceId, excludeAppointmentId, spanOverride);
   return days.find((d) => d.dateIso === dateIso) ?? { dateIso, hours: [], reason: "no_atiende", freeCount: 0 };
 }
 
@@ -956,11 +986,57 @@ export function rescheduleAppointment(
       };
     }
 
-    const day = daySlotsFor(newDateIso, row.service_id, row.id);
-    const slot = day.hours.find((h) => h.hour === newHour);
-    if (!slot || slot.taken) {
+    if (row.date_iso === newDateIso && row.hour === newHour) {
       db.exec("ROLLBACK");
-      return { ok: false, error: "El nuevo horario no está disponible." };
+      return {
+        ok: false,
+        error: "Ese ya es tu horario actual. Elige una fecha u hora diferente.",
+      };
+    }
+
+    const span = occupiedHourSpan(row.duration_min, row.buffer_min);
+    const day = daySlotsFor(newDateIso, row.service_id, row.id, span);
+    if (day.reason === "fuera_de_ventana") {
+      db.exec("ROLLBACK");
+      return { ok: false, error: `Solo puedes agendar entre ${day.windowStartIso} y ${day.windowEndIso}.` };
+    }
+    if (day.reason === "no_atiende") {
+      db.exec("ROLLBACK");
+      return { ok: false, error: "Ese día no hay atención. Elige otro." };
+    }
+    if (day.reason === "cerrado") {
+      db.exec("ROLLBACK");
+      return { ok: false, error: `Ese día está bloqueado (${day.blockedLabel ?? "Bloqueo"}). Elige otro.` };
+    }
+
+    const slot = day.hours.find((h) => h.hour === newHour);
+    if (!slot) {
+      db.exec("ROLLBACK");
+      return { ok: false, error: "Ese horario está fuera de disponibilidad o bloqueado." };
+    }
+    if (slot.current) {
+      db.exec("ROLLBACK");
+      return { ok: false, error: "Ese ya es tu horario actual. Elige una fecha u hora diferente." };
+    }
+    if (slot.taken) {
+      db.exec("ROLLBACK");
+      return { ok: false, error: "El nuevo horario ya está ocupado. Elige otro." };
+    }
+
+    // Doble verificación explícita de solapamiento por duración+buffer contra otras citas confirmadas
+    const sameDayRows = db
+      .prepare(
+        `SELECT id, date_iso, hour, duration_min, buffer_min
+         FROM appointments
+         WHERE status = 'confirmada' AND date_iso = ? AND id != ?`,
+      )
+      .all(newDateIso, row.id) as unknown as ActiveSlotRow[];
+    const occupied = buildOccupiedHoursMap(sameDayRows).get(newDateIso) ?? new Set<number>();
+    for (let offset = 0; offset < span; offset++) {
+      if (occupied.has(newHour + offset)) {
+        db.exec("ROLLBACK");
+        return { ok: false, error: "El nuevo horario se traslapa con otra cita confirmada. Elige otro." };
+      }
     }
 
     db.prepare(`UPDATE appointments SET date_iso = ?, hour = ?, updated_at = ? WHERE id = ?`).run(

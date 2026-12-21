@@ -45,7 +45,7 @@ export function CalendarView({
   selectedHour,
   onSelectDate,
   onSelectHour,
-  excludeAppointmentId,
+  excludeToken,
   refreshKey = 0,
 }: {
   serviceId: number;
@@ -56,7 +56,7 @@ export function CalendarView({
   selectedHour: number | null;
   onSelectDate: (dateIso: string | null) => void;
   onSelectHour: (hour: number | null) => void;
-  excludeAppointmentId?: number;
+  excludeToken?: string;
   refreshKey?: number;
 }) {
   const [year, setYear] = useState(initialYear);
@@ -74,7 +74,7 @@ export function CalendarView({
     setLoadingMonth(true);
     setMonthError("");
 
-    fetchMonthAvailabilityAction(year, month, serviceId, excludeAppointmentId)
+    fetchMonthAvailabilityAction(year, month, serviceId, excludeToken)
       .then((res) => {
         if (cancelled) return;
         if (res.ok) {
@@ -97,7 +97,7 @@ export function CalendarView({
     return () => {
       cancelled = true;
     };
-  }, [year, month, serviceId, excludeAppointmentId, refreshKey]);
+  }, [year, month, serviceId, excludeToken, refreshKey]);
 
   useEffect(() => {
     if (!selectedDate) {
@@ -110,14 +110,14 @@ export function CalendarView({
     setLoadingDay(true);
     setDayError("");
 
-    fetchDayAvailabilityAction(selectedDate, serviceId, excludeAppointmentId)
+    fetchDayAvailabilityAction(selectedDate, serviceId, excludeToken)
       .then((res) => {
         if (cancelled) return;
         if (res.ok) {
           setDayDetail(res.day);
           if (selectedHour !== null) {
             const slot = res.day.hours.find((h) => h.hour === selectedHour);
-            if (!slot || slot.taken) onSelectHour(null);
+            if (!slot || slot.taken || slot.current) onSelectHour(null);
           }
         } else {
           setDayError(res.error);
@@ -138,7 +138,7 @@ export function CalendarView({
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedDate, serviceId, excludeAppointmentId, refreshKey]);
+  }, [selectedDate, serviceId, excludeToken, refreshKey]);
 
   const leadingBlanks = useMemo(() => mondayIndex(year, month), [year, month]);
 
@@ -303,24 +303,40 @@ export function CalendarView({
             ) : dayDetail && dayDetail.hours.length > 0 ? (
               <div className="mt-4 grid grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-3">
                 {dayDetail.hours.map((slot) => {
-                  const chosen = selectedHour === slot.hour;
+                  const isCurrent = Boolean(slot.current);
+                  const isDisabled = slot.taken || isCurrent;
+                  const chosen = !isDisabled && selectedHour === slot.hour;
                   return (
                     <button
                       key={slot.hour}
                       type="button"
-                      disabled={slot.taken}
-                      onClick={() => onSelectHour(slot.hour)}
+                      disabled={isDisabled}
+                      onClick={() => {
+                        if (!isDisabled) onSelectHour(slot.hour);
+                      }}
                       aria-pressed={chosen}
+                      aria-label={
+                        isCurrent
+                          ? `${timeLabel(slot.hour)} h, tu horario actual`
+                          : slot.taken
+                            ? `${timeLabel(slot.hour)} h, ocupado`
+                            : `${timeLabel(slot.hour)} h, disponible`
+                      }
                       className={cn(
-                        "min-h-11 rounded-(--radius-btn) border px-2 text-sm font-medium tabular-nums transition-colors",
+                        "flex min-h-11 flex-col items-center justify-center rounded-(--radius-btn) border px-2 py-1 text-sm font-medium tabular-nums transition-colors",
                         chosen
                           ? "border-sage bg-sage text-white"
-                          : slot.taken
-                            ? "cursor-not-allowed border-ink/10 bg-sand/60 text-ink-soft/45 line-through"
-                            : "border-ink/15 bg-white text-ink hover:border-sage hover:bg-mist/50",
+                          : isCurrent
+                            ? "cursor-not-allowed border-sage/45 bg-mist/60 text-sage-dark"
+                            : slot.taken
+                              ? "cursor-not-allowed border-ink/10 bg-sand/60 text-ink-soft/45 line-through"
+                              : "border-ink/15 bg-white text-ink hover:border-sage hover:bg-mist/50",
                       )}
                     >
-                      {timeLabel(slot.hour)}
+                      <span>{timeLabel(slot.hour)}</span>
+                      {isCurrent ? (
+                        <span className="text-[10px] font-normal leading-none">Actual</span>
+                      ) : null}
                     </button>
                   );
                 })}

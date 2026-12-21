@@ -110,9 +110,14 @@ export function BookingFlow({
 
       if (!res.ok) {
         setError(res.error);
-        if (res.error.toLowerCase().includes("horario") || res.error.toLowerCase().includes("ocup")) {
+        if (
+          res.error.toLowerCase().includes("horario") ||
+          res.error.toLowerCase().includes("ocup") ||
+          res.error.toLowerCase().includes("traslapa")
+        ) {
           setRefreshKey((k) => k + 1);
           setSelectedHour(null);
+          setStep(2);
         }
         return;
       }
@@ -364,6 +369,12 @@ export function BookingFlow({
               Cambiar servicio
             </button>
           </div>
+
+          {error ? (
+            <p role="alert" className="rounded-(--radius-input) border border-terracotta/40 bg-terracotta/10 px-4 py-3 text-sm text-ink">
+              {error}
+            </p>
+          ) : null}
 
           <CalendarView
             serviceId={activeService.id}

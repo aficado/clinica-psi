@@ -221,10 +221,10 @@ export default async function DirectAccessPage({
 
       <div className="mt-auto pt-8">
         <footer className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-ink/10 pt-5 text-xs text-ink-soft">
-          <Link href="/" className="hover:text-sage">
+          <Link href="/" className="inline-flex min-h-11 items-center px-2 hover:text-sage">
             Ver página principal
           </Link>
-          <Link href="/privacidad" className="hover:text-sage">
+          <Link href="/privacidad" className="inline-flex min-h-11 items-center px-2 hover:text-sage">
             Aviso de privacidad
           </Link>
         </footer>
