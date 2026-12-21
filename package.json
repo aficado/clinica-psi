@@ -1,0 +1,30 @@
+{
+  "name": "raiz-viva",
+  "version": "2.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "typecheck": "tsc --noEmit",
+    "seed": "node --env-file-if-exists=.env.local --import ./scripts/ts-loader.mjs --experimental-strip-types scripts/seed.ts",
+    "notifications": "node --env-file-if-exists=.env.local scripts/process-notifications.mjs",
+    "test": "node --import ./scripts/ts-loader.mjs --experimental-strip-types --test tests/*.test.ts"
+  },
+  "dependencies": {
+    "next": "^15.5.0",
+    "nodemailer": "^10.6.3",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "zod": "^3.24.4"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "^4.1.0",
+    "tailwindcss": "^4.1.0",
+    "typescript": "^5.8.0",
+    "@types/node": "^22.0.0",
+    "@types/nodemailer": "^8.0.2",
+    "@types/react": "^19.1.0",
+    "@types/react-dom": "^19.1.0"
+  }
+}

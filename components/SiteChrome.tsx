@@ -1,0 +1,59 @@
+"use client";
+
+import type { ReactNode } from "react";
+import { usePathname } from "next/navigation";
+import { Header } from "@/components/Header";
+import { Footer } from "@/components/Footer";
+import { WhatsAppFloat } from "@/components/WhatsAppFloat";
+
+export interface PublicChromeProfile {
+  brandName: string;
+  professionalName: string;
+  professionalRole: string;
+  tagline: string;
+  whatsappNumber: string;
+  whatsappDisplay: string;
+  contactEmail: string;
+  address: string;
+  city: string;
+  hoursText: string;
+  instagramUrl: string;
+  facebookUrl: string;
+  bookingEnabled: boolean;
+}
+
+export function SiteChrome({
+  profile,
+  children,
+}: {
+  profile: PublicChromeProfile;
+  children: ReactNode;
+}) {
+  const pathname = usePathname();
+  const isAdmin = pathname?.startsWith("/admin") ?? false;
+
+  if (isAdmin) {
+    return <>{children}</>;
+  }
+
+  return (
+    <div className="group flex min-h-screen flex-col overflow-x-clip bg-sand text-ink">
+      <a
+        href="#contenido"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-(--radius-btn) focus:bg-sage focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:text-white"
+      >
+        Saltar al contenido
+      </a>
+      <div className="sticky top-0 z-40 group-has-[[data-direct-access]]:hidden">
+        <Header profile={profile} />
+      </div>
+      <main id="contenido" className="flex-1">
+        {children}
+      </main>
+      <div className="group-has-[[data-direct-access]]:hidden">
+        <Footer profile={profile} />
+        <WhatsAppFloat profile={profile} />
+      </div>
+    </div>
+  );
+}

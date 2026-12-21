@@ -1,0 +1,100 @@
+@import "tailwindcss";
+
+@theme {
+  --color-sage: #3f5e52;
+  --color-sage-dark: #2f4a40;
+  --color-sage-light: #5b7a6b;
+  --color-mist: #dce7e0;
+  --color-mist-deep: #cfe0d7;
+  --color-sand: #f5efe6;
+  --color-terracotta: #c97b5a;
+  --color-terracotta-dark: #b56543;
+  --color-ink: #1f2a27;
+  --color-ink-soft: #4c5b55;
+
+  --font-display: var(--font-fraunces);
+  --font-sans: var(--font-inter);
+
+  --radius-card: 1rem;
+  --radius-btn: 0.75rem;
+  --radius-input: 0.5rem;
+}
+
+body {
+  @apply bg-sand text-ink font-sans antialiased;
+  font-size: 1rem;
+  line-height: 1.6;
+}
+
+h1, h2, h3, h4 {
+  @apply font-display;
+  letter-spacing: -0.015em;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-sage);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+a {
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--color-sage) 45%, transparent);
+  text-underline-offset: 3px;
+  transition: color 160ms ease, text-decoration-color 160ms ease;
+}
+
+a:hover {
+  text-decoration-color: var(--color-sage);
+}
+
+a[class*="btn"],
+a.no-underline {
+  text-decoration: none;
+}
+
+details.faq > summary {
+  cursor: pointer;
+  list-style: none;
+}
+
+details.faq > summary::-webkit-details-marker {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+html.dark {
+  color-scheme: dark;
+  --color-sand: #131a17;
+  --color-mist: #1e2823;
+  --color-mist-deep: #28352e;
+  --color-ink: #e9efea;
+  --color-ink-soft: #aab9b1;
+  --color-sage: #84b39c;
+  --color-sage-dark: #a3cbb6;
+  --color-sage-light: #6f9f89;
+  --color-terracotta: #dd9576;
+  --color-terracotta-dark: #e8ab8e;
+}
+
+html.dark .bg-white { background-color: #1b2420; }
+html.dark .bg-white\/95 { background-color: rgba(27, 36, 32, 0.95); }
+html.dark .bg-white\/90 { background-color: rgba(27, 36, 32, 0.9); }
+html.dark .bg-white\/80 { background-color: rgba(27, 36, 32, 0.82); }
+html.dark .bg-sage { background-color: #2f4a40; }
+html.dark .bg-sage-dark { background-color: #3c5a4d; }
+html.dark .hover\:bg-sage-dark:hover { background-color: #3c5a4d; }
+html.dark .bg-terracotta { background-color: #8a4a2f; }
+html.dark .bg-terracotta-dark { background-color: #9b5537; }
+html.dark .hover\:bg-terracotta-dark:hover { background-color: #9b5537; }
+html.dark .text-mist { color: #e6efe9; }
+html.dark .text-mist\/80 { color: rgba(230, 239, 233, 0.8); }
+html.dark .text-mist\/90 { color: rgba(230, 239, 233, 0.9); }
