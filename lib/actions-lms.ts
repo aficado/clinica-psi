@@ -282,9 +282,8 @@ export async function requestCourseEnrollmentAction(
 
   revalidatePath("/cursos");
   revalidatePath("/aula");
-  revalidatePath("/admin");
-  revalidatePath("/admin/lms");
-  revalidatePath("/admin/lms/inscripciones");
+  revalidatePath("/admin/entrar");
+  revalidatePath("/admin/lms", "layout");
   return { ok: true, status };
 }
 
@@ -306,7 +305,7 @@ export async function toggleLessonCompletedAction(
 
   revalidatePath("/aula");
   revalidatePath("/aula", "layout");
-  revalidatePath("/admin/lms/inscripciones");
+  revalidatePath("/admin/lms", "layout");
   return res;
 }
 
@@ -356,8 +355,8 @@ export async function adminSaveCourseAction(
   revalidatePath("/cursos");
   revalidatePath(`/cursos/${res.slug}`);
   revalidatePath("/aula");
-  revalidatePath("/admin");
-  revalidatePath("/admin/lms");
+  revalidatePath("/admin/entrar");
+  revalidatePath("/admin/lms", "layout");
   revalidatePath("/sitemap.xml");
   return { ok: true, id: res.id, slug: res.slug };
 }
@@ -391,9 +390,8 @@ export async function adminDeleteCourseAction(
   revalidatePath("/");
   revalidatePath("/cursos");
   revalidatePath("/aula");
-  revalidatePath("/admin");
-  revalidatePath("/admin/lms");
-  revalidatePath("/admin/lms/inscripciones");
+  revalidatePath("/admin/entrar");
+  revalidatePath("/admin/lms", "layout");
   revalidatePath("/sitemap.xml");
   return { ok: true };
 }
@@ -556,9 +554,8 @@ export async function adminSetEnrollmentStatusAction(
 
   revalidatePath("/aula");
   revalidatePath("/cursos");
-  revalidatePath("/admin");
-  revalidatePath("/admin/lms");
-  revalidatePath("/admin/lms/inscripciones");
+  revalidatePath("/admin/entrar");
+  revalidatePath("/admin/lms", "layout");
   return { ok: true };
 }
 
@@ -592,8 +589,7 @@ export async function adminEnrollStudentByEmailAction(input: {
 
   revalidatePath("/aula");
   revalidatePath("/cursos");
-  revalidatePath("/admin");
-  revalidatePath("/admin/lms");
-  revalidatePath("/admin/lms/inscripciones");
+  revalidatePath("/admin/entrar");
+  revalidatePath("/admin/lms", "layout");
   return { ok: true, id: res.id };
 }

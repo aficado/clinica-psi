@@ -1355,3 +1355,63 @@ export function countLmsStats(): LmsStats {
 
   return stats;
 }
+
+export interface StudentDirectoryItem {
+  id: number;
+  fullName: string;
+  email: string;
+  phone: string;
+  createdAt: number;
+  activeCourses: number;
+  pendingCourses: number;
+  avgProgressPercent: number;
+}
+
+export function listRegisteredStudents(): StudentDirectoryItem[] {
+  const db = getDb();
+  const users = db
+    .prepare(
+      `SELECT id, full_name, email, phone, created_at
+       FROM users
+       WHERE role = 'student' AND active = 1
+       ORDER BY created_at DESC`,
+    )
+    .all() as Array<{
+    id: number;
+    full_name: string;
+    email: string;
+    phone: string;
+    created_at: number;
+  }>;
+
+  if (users.length === 0) return [];
+
+  const enrollments = listEnrollments();
+  const byUser = new Map<number, EnrollmentRecord[]>();
+  for (const e of enrollments) {
+    const arr = byUser.get(e.userId) ?? [];
+    arr.push(e);
+    byUser.set(e.userId, arr);
+  }
+
+  return users.map((u) => {
+    const list = byUser.get(u.id) ?? [];
+    const active = list.filter((e) => e.status === "activa");
+    const pending = list.filter((e) => e.status === "pendiente");
+    const avgProgressPercent =
+      active.length > 0
+        ? Math.round(active.reduce((sum, e) => sum + e.progressPercent, 0) / active.length)
+        : 0;
+
+    return {
+      id: Number(u.id),
+      fullName: String(u.full_name),
+      email: String(u.email),
+      phone: String(u.phone ?? ""),
+      createdAt: Number(u.created_at),
+      activeCourses: active.length,
+      pendingCourses: pending.length,
+      avgProgressPercent,
+    };
+  });
+}

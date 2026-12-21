@@ -1,6 +1,5 @@
 import type { ReactNode } from "react";
 import { getCurrentAdmin } from "@/lib/auth";
-import { countLmsStats } from "@/lib/lms";
 import { getSiteProfile } from "@/lib/profile";
 import { AdminShell } from "@/components/admin/AdminShell";
 
@@ -13,7 +12,6 @@ export default async function AdminLayout({ children }: { children: ReactNode })
   }
 
   const profile = getSiteProfile();
-  const lmsStats = countLmsStats();
   return (
     <AdminShell
       user={{
@@ -23,7 +21,6 @@ export default async function AdminLayout({ children }: { children: ReactNode })
         role: "admin",
       }}
       brandName={profile.brandName}
-      pendingEnrollments={lmsStats.inscripcionesPendientes}
     >
       {children}
     </AdminShell>

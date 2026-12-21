@@ -20,7 +20,7 @@ Aplicación monolítica modular en Next.js 15 + `node:sqlite` (WAL) + almacenami
 
 ### Fase 2 — Completada (LMS núcleo + paquete VPS Nginx)
 1. Cuentas de alumno (`role = student`, autorregistro en `/aula/registro`) separadas del admin; todos los endpoints y rutas de admin blindados con `getCurrentAdmin()`.
-2. Mismo login de admin (`/admin/login`) con apartado separado **Academia · LMS** (`/admin/lms`, `/admin/lms/inscripciones`) y vista previa directa en `/aula`.
+2. Mismo login de admin (`/admin/login`) que dirige al selector post-login (`/admin/entrar`) para elegir entre **Panel Clínica** (`/admin`) y **Panel Academia · LMS** (`/admin/lms`: `Resumen`, `Cursos` + editor `/admin/lms/cursos/[id]`, `Inscripciones`, `Alumnos`), con sidebars 100% separados (`AdminShell` y `LmsAdminShell`).
 3. Cursos → módulos → lecciones en video autohospedado privado (`/api/lms/video/[lessonId]`, HTTP `206 Range` local / `X-Accel-Redirect` Nginx, clases muestra `isPreview` en `/cursos/[slug]`).
 4. Cobro manual externo (`3A`): activación/revocación de inscripciones en 1 clic desde `/admin/lms/inscripciones` y seguimiento persistente de avance por lección (`%` + `last_lesson_id`).
 5. Paquete de despliegue VPS en `deploy/` (`nginx.conf`, `raiz-viva.service`, `backup-sqlite.sh`, `README-VPS.md`).
@@ -56,7 +56,7 @@ npm run notifications    # procesa cola de correos vencidos (carga .env.local)
 | **Storage e imágenes** | `lib/storage.ts`, `app/api/media/upload`, `app/api/uploads/[name]` | Imágenes JPG/PNG/WebP ≤ 5 MB por magic bytes fuera de `public/` (`./storage/uploads/`). Borrado físico al reemplazar. |
 | **Video autohospedado** | `lib/media.ts`, `app/api/media/video/*` | `MediaProvider`: tope 300 MB, magic bytes + `ffprobe`, compresión `ffmpeg` (H.264 720p + `faststart`) a `./storage/videos/`, streaming `HTTP 206 Range` en local y `X-Accel-Redirect` con `MEDIA_ACCEL_PREFIX` en Nginx VPS. |
 | **Contenido gratuito** | `lib/content.ts`, `app/actividades/*`, `app/bienestar/*`, `app/[directSlug]` | Categorías, videos de actividades, artículos/videos preventivos, acceso directo oculto `noindex`. |
-| **LMS núcleo** | `lib/lms.ts`, `lib/actions-lms.ts`, `app/cursos/*`, `app/aula/*`, `app/admin/lms/*`, `app/api/lms/video/[lessonId]` | Cursos, módulos, lecciones, inscripciones manuales (`3A`), progreso persistente, reproductor Master-Detail y streaming privado autenticado. |
+| **LMS núcleo** | `lib/lms.ts`, `lib/actions-lms.ts`, `app/cursos/*`, `app/aula/*`, `app/admin/entrar`, `app/admin/lms/*`, `app/api/lms/video/[lessonId]` | Cursos, módulos, lecciones, inscripciones manuales (`3A`), progreso persistente, reproductor Master-Detail, panel admin LMS separado (`LmsAdminShell`) y streaming privado autenticado. |
 | **Despliegue VPS** | `deploy/{nginx.conf,raiz-viva.service,backup-sqlite.sh,README-VPS.md}` | Nginx con `X-Accel-Redirect` (`/internal-videos/`), `310m` upload, `systemd` y backup online SQLite WAL + `storage/`. |
 | **Correo** | `lib/mailer.ts`, `scripts/process-notifications.mjs` | Resend o SMTP con timeout, bloqueo atómico (`locked_at`) y tope de 5 intentos. |
 | **Server Actions** | `lib/actions.ts` | Validación Zod, rate limit (`lib/rate-limit.ts`), `requireAdmin()`, auditoría (`lib/audit.ts`) y `revalidatePath`. |
