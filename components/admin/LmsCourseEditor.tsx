@@ -207,11 +207,11 @@ export function LmsCourseEditor({ initialCourse }: { initialCourse: CourseDetail
   const [confirmDeleteExamRowId, setConfirmDeleteExamRowId] = useState<number | null>(null);
   const [deletingRowBusy, setDeletingRowBusy] = useState(false);
 
-  // Drawer de lección
+  // Modal de lección
   const [lessonDraft, setLessonDraft] = useState<LessonDraft | null>(null);
   const [stagedResources, setStagedResources] = useState<StagedResource[]>([]);
   const [savingLesson, setSavingLesson] = useState(false);
-  const [confirmDeleteLessonDrawer, setConfirmDeleteLessonDrawer] = useState(false);
+  const [confirmDeleteLessonModal, setConfirmDeleteLessonModal] = useState(false);
   const [lessonError, setLessonError] = useState<string | null>(null);
 
   // Recursos de lección (PDF / imagen / enlace)
@@ -262,22 +262,22 @@ export function LmsCourseEditor({ initialCourse }: { initialCourse: CourseDetail
     };
   }, []);
 
-  const isExamModalOpen = Boolean(examDraft);
+  const isAnyModalOpen = Boolean(lessonDraft || examDraft);
 
   useEffect(() => {
-    if (!isExamModalOpen) return;
+    if (!isAnyModalOpen) return;
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     return () => {
       document.body.style.overflow = previousOverflow;
     };
-  }, [isExamModalOpen]);
+  }, [isAnyModalOpen]);
 
   useEffect(() => {
     if (!lessonDraft && !examDraft) return;
     function onKey(e: KeyboardEvent) {
       if (e.key !== "Escape") return;
-      if (lessonDraft) closeLessonDrawer();
+      if (lessonDraft) closeLessonModal();
       else if (examDraft) closeExamModal();
     }
     window.addEventListener("keydown", onKey);
@@ -307,7 +307,7 @@ export function LmsCourseEditor({ initialCourse }: { initialCourse: CourseDetail
     setLinkTitleInput("");
     setLinkUrlInput("");
     setStagedResources([]);
-    setConfirmDeleteLessonDrawer(false);
+    setConfirmDeleteLessonModal(false);
     setLessonError(null);
   }
 
@@ -349,7 +349,7 @@ export function LmsCourseEditor({ initialCourse }: { initialCourse: CourseDetail
     });
   }
 
-  function closeLessonDrawer() {
+  function closeLessonModal() {
     abortUpload();
     setLessonDraft(null);
     resetLessonAuxInputs();
@@ -1027,7 +1027,7 @@ export function LmsCourseEditor({ initialCourse }: { initialCourse: CourseDetail
         }
       }
 
-      closeLessonDrawer();
+      closeLessonModal();
       router.refresh();
     } catch {
       setLessonError("No se pudo guardar la lección");
@@ -1036,7 +1036,7 @@ export function LmsCourseEditor({ initialCourse }: { initialCourse: CourseDetail
     }
   }
 
-  async function handleDeleteLessonFromDrawer() {
+  async function handleDeleteLessonFromModal() {
     if (!lessonDraft?.id) return;
     setSavingLesson(true);
     setLessonError(null);
@@ -1046,7 +1046,7 @@ export function LmsCourseEditor({ initialCourse }: { initialCourse: CourseDetail
         setLessonError(res.error);
         return;
       }
-      closeLessonDrawer();
+      closeLessonModal();
       router.refresh();
     } catch {
       setLessonError("No se pudo eliminar la lección");
@@ -2024,30 +2024,38 @@ export function LmsCourseEditor({ initialCourse }: { initialCourse: CourseDetail
         </div>
       )}
 
-      {/* Drawer de Lección */}
+      {/* Modal de Lección */}
       {lessonDraft ? (
         <div
-          className="fixed inset-0 z-50 flex justify-end"
+          className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6"
           role="dialog"
           aria-modal="true"
-          aria-label={lessonDraft.id ? "Editar lección" : "Agregar lección"}
+          aria-labelledby="lesson-modal-title"
         >
           <div
-            className="fixed inset-0 bg-ink/30"
-            onClick={closeLessonDrawer}
+            className="fixed inset-0 bg-ink/40"
+            onClick={closeLessonModal}
             aria-hidden="true"
           />
 
-          <div className="relative z-10 flex h-full w-full max-w-xl flex-col border-l border-ink/10 bg-white">
-            <div className="flex h-16 shrink-0 items-center justify-between border-b border-ink/10 px-6">
-              <h2 className="font-display text-lg font-medium text-ink">
-                {lessonDraft.id ? "Editar lección" : "Agregar lección"}
-              </h2>
+          <div className="relative z-10 flex max-h-[calc(100dvh-1.5rem)] w-full max-w-3xl flex-col overflow-hidden rounded-2xl bg-white shadow-xl sm:max-h-[calc(100dvh-3rem)]">
+            <div className="flex shrink-0 items-start justify-between gap-4 border-b border-ink/10 px-5 py-4 sm:px-8 sm:py-5">
+              <div className="min-w-0 space-y-1">
+                <h2
+                  id="lesson-modal-title"
+                  className="font-display text-xl font-medium text-ink"
+                >
+                  {lessonDraft.id ? "Editar lección" : "Agregar lección"}
+                </h2>
+                <p className="text-sm text-ink-soft">
+                  Configura el video, las instrucciones y los materiales descargables de esta lección
+                </p>
+              </div>
               <button
                 type="button"
-                onClick={closeLessonDrawer}
+                onClick={closeLessonModal}
                 aria-label="Cerrar"
-                className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-ink-soft transition-colors hover:bg-sand hover:text-ink"
+                className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-ink-soft transition-colors hover:bg-sand hover:text-ink"
               >
                 <Icon name="close" />
               </button>
@@ -2057,49 +2065,62 @@ export function LmsCourseEditor({ initialCourse }: { initialCourse: CourseDetail
               onSubmit={handleSaveLesson}
               className="flex min-h-0 flex-1 flex-col"
             >
-              <div className="flex-1 space-y-6 overflow-y-auto p-6">
-                {/* 1. Título y segmento */}
-                <div className="space-y-4">
-                  <label className="block space-y-2">
-                    <span className="text-sm font-medium text-ink">Título</span>
-                    <input
-                      type="text"
-                      required
-                      minLength={3}
-                      maxLength={140}
-                      value={lessonDraft.title}
-                      onChange={(e) =>
-                        setLessonDraft((prev) =>
-                          prev ? { ...prev, title: e.target.value } : prev,
-                        )
-                      }
-                      placeholder="Nombre de la lección"
-                      className="h-10 w-full rounded-lg border border-ink/15 bg-white px-3 text-sm text-ink placeholder:text-ink-soft/60 focus:border-sage focus:outline-none"
-                    />
-                  </label>
+              <div className="min-h-0 flex-1 space-y-8 overflow-y-auto overscroll-contain px-5 py-6 sm:px-8">
+                {/* 1. Datos generales */}
+                <section className="space-y-4">
+                  <div className="space-y-1">
+                    <h3 className="font-display text-base font-medium text-ink">
+                      Datos generales
+                    </h3>
+                    <p className="text-xs text-ink-soft">
+                      Nombre visible para los alumnos y segmento al que pertenece
+                    </p>
+                  </div>
 
-                  <label className="block space-y-2">
-                    <span className="text-sm font-medium text-ink">
-                      Segmento asignado
-                    </span>
-                    <select
-                      value={lessonDraft.moduleId}
-                      onChange={(e) =>
-                        setLessonDraft((prev) =>
-                          prev ? { ...prev, moduleId: Number(e.target.value) } : prev,
-                        )
-                      }
-                      className="h-10 w-full rounded-lg border border-ink/15 bg-white px-3 text-sm text-ink focus:border-sage focus:outline-none"
-                    >
-                      {course.modules.map((m) => (
-                        <option key={m.id} value={m.id}>
-                          {m.title}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <label className="block space-y-2">
+                      <span className="block text-sm font-medium text-ink">
+                        Título
+                      </span>
+                      <input
+                        type="text"
+                        required
+                        minLength={3}
+                        maxLength={140}
+                        value={lessonDraft.title}
+                        onChange={(e) =>
+                          setLessonDraft((prev) =>
+                            prev ? { ...prev, title: e.target.value } : prev,
+                          )
+                        }
+                        placeholder="Nombre de la lección"
+                        className="h-11 w-full rounded-lg border border-ink/15 bg-white px-4 text-sm text-ink placeholder:text-ink-soft/60 focus:border-sage focus:outline-none"
+                      />
+                    </label>
 
-                  <label className="flex cursor-pointer items-center justify-between gap-4 rounded-lg border border-ink/10 px-4 py-3">
+                    <label className="block space-y-2">
+                      <span className="block text-sm font-medium text-ink">
+                        Segmento asignado
+                      </span>
+                      <select
+                        value={lessonDraft.moduleId}
+                        onChange={(e) =>
+                          setLessonDraft((prev) =>
+                            prev ? { ...prev, moduleId: Number(e.target.value) } : prev,
+                          )
+                        }
+                        className="h-11 w-full rounded-lg border border-ink/15 bg-white px-4 text-sm text-ink focus:border-sage focus:outline-none"
+                      >
+                        {course.modules.map((m) => (
+                          <option key={m.id} value={m.id}>
+                            {m.title}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  </div>
+
+                  <label className="flex cursor-pointer items-center justify-between gap-4 rounded-xl border border-ink/10 px-4 py-3">
                     <span className="text-sm text-ink">
                       Cuenta para el porcentaje del curso
                     </span>
@@ -2114,12 +2135,21 @@ export function LmsCourseEditor({ initialCourse }: { initialCourse: CourseDetail
                       className="h-4 w-4 rounded border-ink/25 accent-sage"
                     />
                   </label>
-                </div>
+                </section>
 
-                {/* 4. Descripción e instrucciones */}
-                <div className="space-y-4 border-t border-ink/10 pt-5">
+                {/* 2. Contenido e instrucciones */}
+                <section className="space-y-4 border-t border-ink/10 pt-8">
+                  <div className="space-y-1">
+                    <h3 className="font-display text-base font-medium text-ink">
+                      Contenido e instrucciones
+                    </h3>
+                    <p className="text-xs text-ink-soft">
+                      Resumen breve e indicaciones visibles junto a la lección
+                    </p>
+                  </div>
+
                   <label className="block space-y-2">
-                    <span className="text-sm font-medium text-ink">
+                    <span className="block text-sm font-medium text-ink">
                       Descripción breve
                     </span>
                     <input
@@ -2132,12 +2162,12 @@ export function LmsCourseEditor({ initialCourse }: { initialCourse: CourseDetail
                         )
                       }
                       placeholder="Opcional"
-                      className="h-10 w-full rounded-lg border border-ink/15 bg-white px-3 text-sm text-ink placeholder:text-ink-soft/60 focus:border-sage focus:outline-none"
+                      className="h-11 w-full rounded-lg border border-ink/15 bg-white px-4 text-sm text-ink placeholder:text-ink-soft/60 focus:border-sage focus:outline-none"
                     />
                   </label>
 
                   <label className="block space-y-2">
-                    <span className="text-sm font-medium text-ink">
+                    <span className="block text-sm font-medium text-ink">
                       Instrucciones y notas
                     </span>
                     <textarea
@@ -2149,16 +2179,22 @@ export function LmsCourseEditor({ initialCourse }: { initialCourse: CourseDetail
                         )
                       }
                       placeholder="Indicaciones o puntos clave para el alumno"
-                      className="w-full rounded-lg border border-ink/15 bg-white px-3 py-2 text-sm text-ink placeholder:text-ink-soft/60 focus:border-sage focus:outline-none"
+                      className="w-full rounded-lg border border-ink/15 bg-white px-4 py-3 text-sm leading-relaxed text-ink placeholder:text-ink-soft/60 focus:border-sage focus:outline-none"
                     />
                   </label>
-                </div>
+                </section>
 
-                {/* 5. Video sin descarga */}
-                <div className="space-y-2 border-t border-ink/10 pt-5">
-                  <span className="block text-sm font-medium text-ink">
-                    Video de la lección
-                  </span>
+                {/* 3. Video de la lección */}
+                <section className="space-y-4 border-t border-ink/10 pt-8">
+                  <div className="space-y-1">
+                    <h3 className="font-display text-base font-medium text-ink">
+                      Video de la lección
+                    </h3>
+                    <p className="text-xs text-ink-soft">
+                      MP4 o WebM, máximo 300 MB. Reproducción sin descarga para alumnos
+                    </p>
+                  </div>
+
                   <div className="rounded-xl border border-dashed border-ink/20 bg-sand/30 p-4">
                     <input
                       ref={videoInputRef}
@@ -2216,7 +2252,7 @@ export function LmsCourseEditor({ initialCourse }: { initialCourse: CourseDetail
                             <button
                               type="button"
                               onClick={() => videoInputRef.current?.click()}
-                              className="inline-flex h-8 items-center rounded-lg border border-ink/15 bg-white px-3 text-xs font-medium text-ink transition-colors hover:bg-sand"
+                              className="inline-flex h-9 items-center rounded-lg border border-ink/15 bg-white px-3 text-xs font-medium text-ink transition-colors hover:bg-sand"
                             >
                               Reemplazar
                             </button>
@@ -2234,7 +2270,7 @@ export function LmsCourseEditor({ initialCourse }: { initialCourse: CourseDetail
                                     : prev,
                                 )
                               }
-                              className="inline-flex h-8 items-center rounded-lg px-2 text-xs text-ink-soft transition-colors hover:bg-sand hover:text-terracotta-dark"
+                              className="inline-flex h-9 items-center rounded-lg px-2 text-xs text-ink-soft transition-colors hover:bg-sand hover:text-terracotta-dark"
                             >
                               Quitar video
                             </button>
@@ -2263,23 +2299,33 @@ export function LmsCourseEditor({ initialCourse }: { initialCourse: CourseDetail
                       </p>
                     ) : null}
                   </div>
-                </div>
+                </section>
 
-                {/* 6. Archivos descargables (PDF e imágenes) */}
-                <div className="space-y-4 border-t border-ink/10 pt-5">
-                  <span className="block text-sm font-medium text-ink">
-                    Archivos descargables
-                  </span>
+                {/* 4. Archivos descargables y enlaces */}
+                <section className="space-y-4 border-t border-ink/10 pt-8">
+                  <div className="space-y-1">
+                    <h3 className="font-display text-base font-medium text-ink">
+                      Archivos descargables y enlaces
+                    </h3>
+                    <p className="text-xs text-ink-soft">
+                      Material de apoyo descargable (PDF o imagen) y enlaces externos
+                    </p>
+                  </div>
 
                   <div className="space-y-3 rounded-xl border border-ink/10 bg-sand/30 p-4">
-                    <input
-                      type="text"
-                      maxLength={160}
-                      value={resourceTitleInput}
-                      onChange={(e) => setResourceTitleInput(e.target.value)}
-                      placeholder="Título del archivo (opcional, usa el nombre por defecto)"
-                      className="h-10 w-full rounded-lg border border-ink/15 bg-white px-3 text-sm text-ink placeholder:text-ink-soft/60 focus:border-sage focus:outline-none"
-                    />
+                    <label className="block space-y-2">
+                      <span className="block text-sm font-medium text-ink">
+                        Título del archivo
+                      </span>
+                      <input
+                        type="text"
+                        maxLength={160}
+                        value={resourceTitleInput}
+                        onChange={(e) => setResourceTitleInput(e.target.value)}
+                        placeholder="Opcional, usa el nombre del archivo por defecto"
+                        className="h-11 w-full rounded-lg border border-ink/15 bg-white px-4 text-sm text-ink placeholder:text-ink-soft/60 focus:border-sage focus:outline-none"
+                      />
+                    </label>
 
                     <input
                       ref={pdfInputRef}
@@ -2329,19 +2375,20 @@ export function LmsCourseEditor({ initialCourse }: { initialCourse: CourseDetail
                     </div>
                   </div>
 
-                  {/* 7. Enlaces externos */}
+                  {/* Enlaces externos */}
                   <div className="space-y-3 rounded-xl border border-ink/10 bg-sand/30 p-4">
-                    <span className="block text-xs font-medium text-ink-soft">
+                    <span className="block text-sm font-medium text-ink">
                       Enlaces externos
                     </span>
-                    <div className="flex flex-col gap-2 sm:flex-row">
+                    <div className="grid gap-3 sm:grid-cols-2">
                       <input
                         type="text"
                         maxLength={160}
                         value={linkTitleInput}
                         onChange={(e) => setLinkTitleInput(e.target.value)}
                         placeholder="Título del enlace"
-                        className="h-10 w-full rounded-lg border border-ink/15 bg-white px-3 text-sm text-ink placeholder:text-ink-soft/60 focus:border-sage focus:outline-none sm:flex-1"
+                        aria-label="Título del enlace"
+                        className="h-11 w-full rounded-lg border border-ink/15 bg-white px-4 text-sm text-ink placeholder:text-ink-soft/60 focus:border-sage focus:outline-none"
                       />
                       <input
                         type="url"
@@ -2349,7 +2396,8 @@ export function LmsCourseEditor({ initialCourse }: { initialCourse: CourseDetail
                         value={linkUrlInput}
                         onChange={(e) => setLinkUrlInput(e.target.value)}
                         placeholder="https://..."
-                        className="h-10 w-full rounded-lg border border-ink/15 bg-white px-3 text-sm text-ink placeholder:text-ink-soft/60 focus:border-sage focus:outline-none sm:flex-1"
+                        aria-label="URL del enlace"
+                        className="h-11 w-full rounded-lg border border-ink/15 bg-white px-4 text-sm text-ink placeholder:text-ink-soft/60 focus:border-sage focus:outline-none"
                       />
                     </div>
                     <button
@@ -2444,35 +2492,35 @@ export function LmsCourseEditor({ initialCourse }: { initialCourse: CourseDetail
                       })}
                     </ul>
                   ) : null}
-                </div>
+                </section>
 
                 {lessonError ? (
                   <p
                     role="alert"
-                    className="rounded-lg border border-terracotta/40 bg-terracotta/10 px-3 py-2 text-xs text-ink"
+                    className="rounded-xl border border-terracotta/40 bg-terracotta/10 px-4 py-3 text-sm text-ink"
                   >
                     {lessonError}
                   </p>
                 ) : null}
               </div>
 
-              <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-ink/10 px-6 py-4">
+              <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-ink/10 bg-white px-5 py-4 sm:px-8">
                 <div>
                   {lessonDraft.id ? (
-                    confirmDeleteLessonDrawer ? (
+                    confirmDeleteLessonModal ? (
                       <div className="flex items-center gap-2">
                         <button
                           type="button"
                           disabled={savingLesson}
-                          onClick={handleDeleteLessonFromDrawer}
-                          className="inline-flex h-9 items-center rounded-lg border border-terracotta/40 bg-terracotta/15 px-3 text-xs font-medium text-ink hover:bg-terracotta/25 disabled:opacity-60"
+                          onClick={handleDeleteLessonFromModal}
+                          className="inline-flex h-10 items-center rounded-lg border border-terracotta/40 bg-terracotta/15 px-3 text-xs font-medium text-ink transition-colors hover:bg-terracotta/25 disabled:opacity-60"
                         >
                           Confirmar
                         </button>
                         <button
                           type="button"
-                          onClick={() => setConfirmDeleteLessonDrawer(false)}
-                          className="inline-flex h-9 items-center rounded-lg px-2 text-xs text-ink-soft hover:text-ink"
+                          onClick={() => setConfirmDeleteLessonModal(false)}
+                          className="inline-flex h-10 items-center rounded-lg px-3 text-xs text-ink-soft transition-colors hover:text-ink"
                         >
                           Cancelar
                         </button>
@@ -2480,8 +2528,8 @@ export function LmsCourseEditor({ initialCourse }: { initialCourse: CourseDetail
                     ) : (
                       <button
                         type="button"
-                        onClick={() => setConfirmDeleteLessonDrawer(true)}
-                        className="inline-flex h-9 items-center rounded-lg px-2 text-sm text-ink-soft transition-colors hover:text-terracotta-dark"
+                        onClick={() => setConfirmDeleteLessonModal(true)}
+                        className="inline-flex h-10 items-center rounded-lg px-3 text-sm text-ink-soft transition-colors hover:text-terracotta-dark"
                       >
                         Eliminar
                       </button>
@@ -2489,18 +2537,18 @@ export function LmsCourseEditor({ initialCourse }: { initialCourse: CourseDetail
                   ) : null}
                 </div>
 
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-3">
                   <button
                     type="button"
-                    onClick={closeLessonDrawer}
-                    className="inline-flex h-10 items-center rounded-lg border border-ink/15 bg-white px-4 text-sm text-ink-soft transition-colors hover:bg-sand hover:text-ink"
+                    onClick={closeLessonModal}
+                    className="inline-flex h-11 items-center rounded-lg border border-ink/15 bg-white px-4 text-sm font-medium text-ink-soft transition-colors hover:bg-sand hover:text-ink"
                   >
                     Cancelar
                   </button>
                   <button
                     type="submit"
                     disabled={savingLesson || isUploadingVideo || uploadingResourceKind !== null}
-                    className="inline-flex h-10 items-center rounded-lg bg-sage px-4 text-sm font-medium text-white transition-colors hover:bg-sage-dark disabled:opacity-60"
+                    className="inline-flex h-11 items-center rounded-lg bg-sage px-5 text-sm font-medium text-white transition-colors hover:bg-sage-dark disabled:opacity-60"
                   >
                     {savingLesson ? "Guardando…" : "Guardar lección"}
                   </button>

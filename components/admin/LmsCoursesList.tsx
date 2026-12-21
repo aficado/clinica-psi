@@ -73,7 +73,7 @@ export function LmsCoursesList({
   openNewOnMount?: boolean;
 }) {
   const router = useRouter();
-  const [drawerOpen, setDrawerOpen] = useState(openNewOnMount);
+  const [modalOpen, setModalOpen] = useState(openNewOnMount);
   const [title, setTitle] = useState("");
   const [plannedLessonsCount, setPlannedLessonsCount] = useState("6");
   const [initialSegmentCount, setInitialSegmentCount] = useState("3");
@@ -83,27 +83,36 @@ export function LmsCoursesList({
 
   useEffect(() => {
     if (openNewOnMount) {
-      setDrawerOpen(true);
+      setModalOpen(true);
     }
   }, [openNewOnMount]);
 
   useEffect(() => {
-    if (!drawerOpen) return;
+    if (!modalOpen) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = previousOverflow;
+    };
+  }, [modalOpen]);
+
+  useEffect(() => {
+    if (!modalOpen) return;
     function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape") closeDrawer();
+      if (e.key === "Escape") closeModal();
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [drawerOpen]);
+  }, [modalOpen]);
 
-  function openDrawer() {
+  function openModal() {
     setError(null);
-    setDrawerOpen(true);
+    setModalOpen(true);
   }
 
-  function closeDrawer() {
-    setDrawerOpen(false);
+  function closeModal() {
+    setModalOpen(false);
     setError(null);
     if (openNewOnMount) {
       router.replace("/admin/lms/cursos");
@@ -146,7 +155,7 @@ export function LmsCoursesList({
         setSubmitting(false);
         return;
       }
-      setDrawerOpen(false);
+      setModalOpen(false);
       router.push(`/admin/lms/cursos/${res.id}`);
       router.refresh();
     } catch {
@@ -169,7 +178,7 @@ export function LmsCoursesList({
 
         <button
           type="button"
-          onClick={openDrawer}
+          onClick={openModal}
           className="inline-flex h-10 items-center gap-2 rounded-lg bg-sage px-4 text-sm font-medium text-white transition-colors hover:bg-sage-dark"
         >
           <PlusIcon />
@@ -182,7 +191,7 @@ export function LmsCoursesList({
           <p className="text-sm text-ink-soft">Sin cursos creados</p>
           <button
             type="button"
-            onClick={openDrawer}
+            onClick={openModal}
             className="mt-4 inline-flex h-10 items-center gap-2 rounded-lg bg-sage px-4 text-sm font-medium text-white transition-colors hover:bg-sage-dark"
           >
             <PlusIcon />
@@ -255,30 +264,38 @@ export function LmsCoursesList({
         </div>
       )}
 
-      {/* Drawer derecho: Agregar curso */}
-      {drawerOpen ? (
+      {/* Modal centrado: Agregar curso */}
+      {modalOpen ? (
         <div
-          className="fixed inset-0 z-50 flex justify-end"
+          className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6"
           role="dialog"
           aria-modal="true"
-          aria-label="Agregar curso"
+          aria-labelledby="create-course-modal-title"
         >
           <div
-            className="fixed inset-0 bg-ink/30"
-            onClick={closeDrawer}
+            className="fixed inset-0 bg-ink/40"
+            onClick={closeModal}
             aria-hidden="true"
           />
 
-          <div className="relative z-10 flex h-full w-full max-w-md flex-col border-l border-ink/10 bg-white">
-            <div className="flex h-16 shrink-0 items-center justify-between border-b border-ink/10 px-6">
-              <h2 className="font-display text-lg font-medium text-ink">
-                Agregar curso
-              </h2>
+          <div className="relative z-10 flex max-h-[calc(100dvh-1.5rem)] w-full max-w-xl flex-col overflow-hidden rounded-2xl bg-white shadow-xl sm:max-h-[calc(100dvh-3rem)]">
+            <div className="flex shrink-0 items-start justify-between gap-4 border-b border-ink/10 px-5 py-4 sm:px-8 sm:py-5">
+              <div className="min-w-0 space-y-1">
+                <h2
+                  id="create-course-modal-title"
+                  className="font-display text-xl font-medium text-ink"
+                >
+                  Agregar curso
+                </h2>
+                <p className="text-sm text-ink-soft">
+                  Crea la estructura base y continúa editando sus segmentos
+                </p>
+              </div>
               <button
                 type="button"
-                onClick={closeDrawer}
+                onClick={closeModal}
                 aria-label="Cerrar"
-                className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-ink-soft transition-colors hover:bg-sand hover:text-ink"
+                className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-ink-soft transition-colors hover:bg-sand hover:text-ink"
               >
                 <CloseIcon />
               </button>
@@ -288,9 +305,9 @@ export function LmsCoursesList({
               onSubmit={handleCreate}
               className="flex min-h-0 flex-1 flex-col"
             >
-              <div className="flex-1 space-y-5 overflow-y-auto p-6">
+              <div className="min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain px-5 py-6 sm:px-8">
                 <label className="block space-y-2">
-                  <span className="text-sm font-medium text-ink">
+                  <span className="block text-sm font-medium text-ink">
                     Nombre del curso
                   </span>
                   <input
@@ -301,13 +318,13 @@ export function LmsCoursesList({
                     value={title}
                     onChange={(e) => setTitle(e.target.value)}
                     placeholder="Ej. Cuidado respiratorio en casa"
-                    className="h-10 w-full rounded-lg border border-ink/15 bg-white px-3 text-sm text-ink placeholder:text-ink-soft/60 focus:border-sage focus:outline-none"
+                    className="h-11 w-full rounded-lg border border-ink/15 bg-white px-4 text-sm text-ink placeholder:text-ink-soft/60 focus:border-sage focus:outline-none"
                   />
                 </label>
 
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                   <label className="block space-y-2">
-                    <span className="text-sm font-medium text-ink">
+                    <span className="block text-sm font-medium text-ink">
                       Cantidad de lecciones
                     </span>
                     <input
@@ -318,12 +335,12 @@ export function LmsCoursesList({
                       step={1}
                       value={plannedLessonsCount}
                       onChange={(e) => setPlannedLessonsCount(e.target.value)}
-                      className="h-10 w-full rounded-lg border border-ink/15 bg-white px-3 text-sm tabular-nums text-ink focus:border-sage focus:outline-none"
+                      className="h-11 w-full rounded-lg border border-ink/15 bg-white px-4 text-sm tabular-nums text-ink focus:border-sage focus:outline-none"
                     />
                   </label>
 
                   <label className="block space-y-2">
-                    <span className="text-sm font-medium text-ink">
+                    <span className="block text-sm font-medium text-ink">
                       Cantidad de segmentos
                     </span>
                     <input
@@ -334,13 +351,13 @@ export function LmsCoursesList({
                       step={1}
                       value={initialSegmentCount}
                       onChange={(e) => setInitialSegmentCount(e.target.value)}
-                      className="h-10 w-full rounded-lg border border-ink/15 bg-white px-3 text-sm tabular-nums text-ink focus:border-sage focus:outline-none"
+                      className="h-11 w-full rounded-lg border border-ink/15 bg-white px-4 text-sm tabular-nums text-ink focus:border-sage focus:outline-none"
                     />
                   </label>
                 </div>
 
                 <label className="block space-y-2">
-                  <span className="text-sm font-medium text-ink">
+                  <span className="block text-sm font-medium text-ink">
                     Descripción breve
                   </span>
                   <textarea
@@ -349,32 +366,32 @@ export function LmsCoursesList({
                     value={description}
                     onChange={(e) => setDescription(e.target.value)}
                     placeholder="Opcional"
-                    className="w-full rounded-lg border border-ink/15 bg-white px-3 py-2 text-sm text-ink placeholder:text-ink-soft/60 focus:border-sage focus:outline-none"
+                    className="w-full rounded-lg border border-ink/15 bg-white px-4 py-3 text-sm leading-relaxed text-ink placeholder:text-ink-soft/60 focus:border-sage focus:outline-none"
                   />
                 </label>
 
                 {error ? (
                   <p
                     role="alert"
-                    className="rounded-lg border border-terracotta/40 bg-terracotta/10 px-3 py-2 text-xs text-ink"
+                    className="rounded-xl border border-terracotta/40 bg-terracotta/10 px-4 py-3 text-sm text-ink"
                   >
                     {error}
                   </p>
                 ) : null}
               </div>
 
-              <div className="flex shrink-0 items-center justify-end gap-3 border-t border-ink/10 px-6 py-4">
+              <div className="flex shrink-0 items-center justify-end gap-3 border-t border-ink/10 bg-white px-5 py-4 sm:px-8">
                 <button
                   type="button"
-                  onClick={closeDrawer}
-                  className="inline-flex h-10 items-center rounded-lg border border-ink/15 bg-white px-4 text-sm text-ink-soft transition-colors hover:bg-sand hover:text-ink"
+                  onClick={closeModal}
+                  className="inline-flex h-11 items-center rounded-lg border border-ink/15 bg-white px-4 text-sm font-medium text-ink-soft transition-colors hover:bg-sand hover:text-ink"
                 >
                   Cancelar
                 </button>
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="inline-flex h-10 items-center rounded-lg bg-sage px-4 text-sm font-medium text-white transition-colors hover:bg-sage-dark disabled:opacity-60"
+                  className="inline-flex h-11 items-center rounded-lg bg-sage px-5 text-sm font-medium text-white transition-colors hover:bg-sage-dark disabled:opacity-60"
                 >
                   {submitting ? "Guardando…" : "Crear y abrir"}
                 </button>
