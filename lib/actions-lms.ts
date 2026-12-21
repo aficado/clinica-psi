@@ -228,13 +228,11 @@ const courseExamSchema = z.object({
     .min(0, "La calificación mínima debe estar entre 0 y 100.")
     .max(100, "La calificación mínima debe estar entre 0 y 100.")
     .optional(),
-  autoApproveExternal: z.boolean().optional(),
   attachmentFile: z.string().trim().max(200).optional(),
   attachmentName: z.string().trim().max(200).optional(),
   attachmentMime: z.string().trim().max(120).optional(),
   attachmentSizeBytes: z.number().finite().min(0).max(100_000_000).optional(),
   externalUrl: z.string().trim().max(2000).optional(),
-  externalLabel: z.string().trim().max(160).optional(),
   position: z.number().int().min(0).max(99999).optional(),
   questions: z.array(examQuestionSchema).max(100, "Máximo 100 preguntas por examen.").optional(),
 });

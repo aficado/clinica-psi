@@ -147,14 +147,12 @@ interface ExamDraft {
   moduleId: number;
   title: string;
   instructions: string;
-  passingScore: string;
-  autoApproveExternal: boolean;
+  passingScoreText: string;
   attachmentFile: string;
   attachmentName: string;
   attachmentMime: string;
   attachmentSizeBytes: number;
   externalUrl: string;
-  externalLabel: string;
   questions: ExamQuestionDraft[];
 }
 
@@ -234,7 +232,7 @@ export function LmsCourseEditor({ initialCourse }: { initialCourse: CourseDetail
   const [uploadProgress, setUploadProgress] = useState(0);
   const [uploadError, setUploadError] = useState<string | null>(null);
 
-  // Drawer de examen
+  // Modal de examen
   const [examDraft, setExamDraft] = useState<ExamDraft | null>(null);
   const [savingExam, setSavingExam] = useState(false);
   const [confirmDeleteExamDrawer, setConfirmDeleteExamDrawer] = useState(false);
@@ -264,12 +262,23 @@ export function LmsCourseEditor({ initialCourse }: { initialCourse: CourseDetail
     };
   }, []);
 
+  const isExamModalOpen = Boolean(examDraft);
+
+  useEffect(() => {
+    if (!isExamModalOpen) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = previousOverflow;
+    };
+  }, [isExamModalOpen]);
+
   useEffect(() => {
     if (!lessonDraft && !examDraft) return;
     function onKey(e: KeyboardEvent) {
       if (e.key !== "Escape") return;
       if (lessonDraft) closeLessonDrawer();
-      else if (examDraft) closeExamDrawer();
+      else if (examDraft) closeExamModal();
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -354,14 +363,12 @@ export function LmsCourseEditor({ initialCourse }: { initialCourse: CourseDetail
       moduleId: mod.id,
       title: "",
       instructions: "",
-      passingScore: "70",
-      autoApproveExternal: false,
+      passingScoreText: "70",
       attachmentFile: "",
       attachmentName: "",
       attachmentMime: "",
       attachmentSizeBytes: 0,
       externalUrl: "",
-      externalLabel: "",
       questions: [],
     });
   }
@@ -375,28 +382,43 @@ export function LmsCourseEditor({ initialCourse }: { initialCourse: CourseDetail
       moduleId: exam.moduleId,
       title: exam.title,
       instructions: exam.instructions,
-      passingScore: String(exam.passingScore),
-      autoApproveExternal: exam.autoApproveExternal,
+      passingScoreText: String(exam.passingScore),
       attachmentFile: exam.attachmentFile,
       attachmentName: exam.attachmentName,
       attachmentMime: exam.attachmentMime,
       attachmentSizeBytes: exam.attachmentSizeBytes,
       externalUrl: exam.externalUrl,
-      externalLabel: exam.externalLabel,
-      questions: exam.questions.map((q) => ({
-        localId: `q-${q.id}`,
-        kind: q.kind,
-        prompt: q.prompt,
-        options: q.kind === "opcion_multiple" ? [...q.options] : [],
-        correctOptionIndex:
-          q.kind === "opcion_multiple" && q.correctOptionIndex !== null
-            ? q.correctOptionIndex
-            : 0,
-      })),
+      questions: exam.questions.map((q) => {
+        if (q.kind === "opcion_multiple") {
+          const paddedOptions = [...q.options];
+          while (paddedOptions.length < 3) {
+            paddedOptions.push("");
+          }
+          return {
+            localId: `q-${q.id}`,
+            kind: q.kind,
+            prompt: q.prompt,
+            options: paddedOptions,
+            correctOptionIndex:
+              q.correctOptionIndex !== null &&
+              q.correctOptionIndex >= 0 &&
+              q.correctOptionIndex < paddedOptions.length
+                ? q.correctOptionIndex
+                : 0,
+          };
+        }
+        return {
+          localId: `q-${q.id}`,
+          kind: q.kind,
+          prompt: q.prompt,
+          options: [],
+          correctOptionIndex: 0,
+        };
+      }),
     });
   }
 
-  function closeExamDrawer() {
+  function closeExamModal() {
     setExamDraft(null);
     setExamError(null);
     setExamFileError(null);
@@ -1098,7 +1120,7 @@ export function LmsCourseEditor({ initialCourse }: { initialCourse: CourseDetail
               localId: makeLocalId("q"),
               kind,
               prompt: "",
-              options: ["", ""],
+              options: ["", "", ""],
               correctOptionIndex: 0,
             }
           : {
@@ -1151,31 +1173,45 @@ export function LmsCourseEditor({ initialCourse }: { initialCourse: CourseDetail
     if (!examDraft) return;
     setExamError(null);
 
-    const parsedScore = Number(examDraft.passingScore);
-    if (!Number.isInteger(parsedScore) || parsedScore < 0 || parsedScore > 100) {
-      setExamError("La calificación mínima debe ser un entero entre 0 y 100");
+    const trimmedScore = examDraft.passingScoreText.trim();
+    if (trimmedScore === "") {
+      setExamError("Escribe la calificación mínima (0 a 100).");
       return;
     }
 
-    const questionsPayload: ExamQuestionInput[] = examDraft.questions.map((q) => {
+    const parsedScore = Number(trimmedScore);
+    if (!Number.isInteger(parsedScore) || parsedScore < 0 || parsedScore > 100) {
+      setExamError("Escribe la calificación mínima (0 a 100).");
+      return;
+    }
+
+    const questionsPayload: ExamQuestionInput[] = [];
+    for (let idx = 0; idx < examDraft.questions.length; idx++) {
+      const q = examDraft.questions[idx];
       if (q.kind === "opcion_multiple") {
-        const cleanedOptions = q.options.map((opt) => opt.trim()).filter(Boolean);
-        const safeCorrect =
-          q.correctOptionIndex >= 0 && q.correctOptionIndex < cleanedOptions.length
-            ? q.correctOptionIndex
-            : 0;
-        return {
+        const nonEmptyEntries = q.options
+          .map((opt, origIdx) => ({ text: opt.trim(), origIdx }))
+          .filter((entry) => entry.text.length > 0);
+        if (nonEmptyEntries.length < 3) {
+          setExamError(`La pregunta ${idx + 1} necesita al menos 3 opciones.`);
+          return;
+        }
+        const mappedCorrect = nonEmptyEntries.findIndex(
+          (entry) => entry.origIdx === q.correctOptionIndex,
+        );
+        questionsPayload.push({
           kind: "opcion_multiple",
           prompt: q.prompt.trim(),
-          options: cleanedOptions,
-          correctOptionIndex: safeCorrect,
-        };
+          options: nonEmptyEntries.map((entry) => entry.text),
+          correctOptionIndex: mappedCorrect >= 0 ? mappedCorrect : 0,
+        });
+      } else {
+        questionsPayload.push({
+          kind: "abierta",
+          prompt: q.prompt.trim(),
+        });
       }
-      return {
-        kind: "abierta",
-        prompt: q.prompt.trim(),
-      };
-    });
+    }
 
     setSavingExam(true);
     try {
@@ -1186,13 +1222,11 @@ export function LmsCourseEditor({ initialCourse }: { initialCourse: CourseDetail
         title: examDraft.title.trim(),
         instructions: examDraft.instructions.trim(),
         passingScore: parsedScore,
-        autoApproveExternal: examDraft.autoApproveExternal,
         attachmentFile: examDraft.attachmentFile,
         attachmentName: examDraft.attachmentName,
         attachmentMime: examDraft.attachmentMime,
         attachmentSizeBytes: examDraft.attachmentSizeBytes,
         externalUrl: examDraft.externalUrl.trim(),
-        externalLabel: examDraft.externalLabel.trim(),
         questions: questionsPayload,
       });
 
@@ -1200,7 +1234,7 @@ export function LmsCourseEditor({ initialCourse }: { initialCourse: CourseDetail
         setExamError(res.error);
         return;
       }
-      closeExamDrawer();
+      closeExamModal();
       router.refresh();
     } catch {
       setExamError("No se pudo guardar el examen");
@@ -1219,7 +1253,7 @@ export function LmsCourseEditor({ initialCourse }: { initialCourse: CourseDetail
         setExamError(res.error);
         return;
       }
-      closeExamDrawer();
+      closeExamModal();
       router.refresh();
     } catch {
       setExamError("No se pudo eliminar el examen");
@@ -2477,30 +2511,38 @@ export function LmsCourseEditor({ initialCourse }: { initialCourse: CourseDetail
         </div>
       ) : null}
 
-      {/* Drawer de Examen / Prueba */}
+      {/* Modal de Examen / Prueba */}
       {examDraft ? (
         <div
-          className="fixed inset-0 z-50 flex justify-end"
+          className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6"
           role="dialog"
           aria-modal="true"
-          aria-label={examDraft.id ? "Editar examen" : "Agregar examen"}
+          aria-labelledby="exam-modal-title"
         >
           <div
-            className="fixed inset-0 bg-ink/30"
-            onClick={closeExamDrawer}
+            className="fixed inset-0 bg-ink/40"
+            onClick={closeExamModal}
             aria-hidden="true"
           />
 
-          <div className="relative z-10 flex h-full w-full max-w-xl flex-col border-l border-ink/10 bg-white">
-            <div className="flex h-16 shrink-0 items-center justify-between border-b border-ink/10 px-6">
-              <h2 className="font-display text-lg font-medium text-ink">
-                {examDraft.id ? "Editar examen" : "Agregar examen"}
-              </h2>
+          <div className="relative z-10 flex max-h-[calc(100dvh-1.5rem)] w-full max-w-3xl flex-col overflow-hidden rounded-2xl bg-white shadow-xl sm:max-h-[calc(100dvh-3rem)]">
+            <div className="flex shrink-0 items-start justify-between gap-4 border-b border-ink/10 px-5 py-4 sm:px-8 sm:py-5">
+              <div className="min-w-0 space-y-1">
+                <h2
+                  id="exam-modal-title"
+                  className="font-display text-xl font-medium text-ink"
+                >
+                  {examDraft.id ? "Editar examen" : "Agregar examen"}
+                </h2>
+                <p className="text-sm text-ink-soft">
+                  Configura las preguntas, la calificación mínima y los recursos de esta evaluación
+                </p>
+              </div>
               <button
                 type="button"
-                onClick={closeExamDrawer}
+                onClick={closeExamModal}
                 aria-label="Cerrar"
-                className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-ink-soft transition-colors hover:bg-sand hover:text-ink"
+                className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-ink-soft transition-colors hover:bg-sand hover:text-ink"
               >
                 <Icon name="close" />
               </button>
@@ -2510,50 +2552,63 @@ export function LmsCourseEditor({ initialCourse }: { initialCourse: CourseDetail
               onSubmit={handleSaveExam}
               className="flex min-h-0 flex-1 flex-col"
             >
-              <div className="flex-1 space-y-6 overflow-y-auto p-6">
-                {/* 1. Título, segmento e instrucciones */}
-                <div className="space-y-4">
-                  <label className="block space-y-2">
-                    <span className="text-sm font-medium text-ink">
-                      Título del examen
-                    </span>
-                    <input
-                      type="text"
-                      required
-                      minLength={2}
-                      maxLength={160}
-                      value={examDraft.title}
-                      onChange={(e) =>
-                        setExamDraft((prev) =>
-                          prev ? { ...prev, title: e.target.value } : prev,
-                        )
-                      }
-                      placeholder="Ej. Evaluación del segmento"
-                      className="h-10 w-full rounded-lg border border-ink/15 bg-white px-3 text-sm text-ink placeholder:text-ink-soft/60 focus:border-sage focus:outline-none"
-                    />
-                  </label>
+              <div className="min-h-0 flex-1 space-y-8 overflow-y-auto overscroll-contain px-5 py-6 sm:px-8">
+                {/* 1. Datos generales */}
+                <section className="space-y-4">
+                  <div className="space-y-1">
+                    <h3 className="font-display text-base font-medium text-ink">
+                      Datos generales
+                    </h3>
+                    <p className="text-xs text-ink-soft">
+                      Nombre visible para los alumnos y segmento al que pertenece
+                    </p>
+                  </div>
+
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <label className="block space-y-2">
+                      <span className="block text-sm font-medium text-ink">
+                        Título del examen
+                      </span>
+                      <input
+                        type="text"
+                        required
+                        minLength={2}
+                        maxLength={160}
+                        value={examDraft.title}
+                        onChange={(e) =>
+                          setExamDraft((prev) =>
+                            prev ? { ...prev, title: e.target.value } : prev,
+                          )
+                        }
+                        placeholder="Ej. Evaluación del segmento"
+                        className="h-11 w-full rounded-lg border border-ink/15 bg-white px-4 text-sm text-ink placeholder:text-ink-soft/60 focus:border-sage focus:outline-none"
+                      />
+                    </label>
+
+                    <label className="block space-y-2">
+                      <span className="block text-sm font-medium text-ink">
+                        Segmento
+                      </span>
+                      <select
+                        value={examDraft.moduleId}
+                        onChange={(e) =>
+                          setExamDraft((prev) =>
+                            prev ? { ...prev, moduleId: Number(e.target.value) } : prev,
+                          )
+                        }
+                        className="h-11 w-full rounded-lg border border-ink/15 bg-white px-4 text-sm text-ink focus:border-sage focus:outline-none"
+                      >
+                        {course.modules.map((m) => (
+                          <option key={m.id} value={m.id}>
+                            {m.title}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  </div>
 
                   <label className="block space-y-2">
-                    <span className="text-sm font-medium text-ink">Segmento</span>
-                    <select
-                      value={examDraft.moduleId}
-                      onChange={(e) =>
-                        setExamDraft((prev) =>
-                          prev ? { ...prev, moduleId: Number(e.target.value) } : prev,
-                        )
-                      }
-                      className="h-10 w-full rounded-lg border border-ink/15 bg-white px-3 text-sm text-ink focus:border-sage focus:outline-none"
-                    >
-                      {course.modules.map((m) => (
-                        <option key={m.id} value={m.id}>
-                          {m.title}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-
-                  <label className="block space-y-2">
-                    <span className="text-sm font-medium text-ink">
+                    <span className="block text-sm font-medium text-ink">
                       Instrucciones
                     </span>
                     <textarea
@@ -2566,66 +2621,70 @@ export function LmsCourseEditor({ initialCourse }: { initialCourse: CourseDetail
                         )
                       }
                       placeholder="Indicaciones para completar la prueba"
-                      className="w-full rounded-lg border border-ink/15 bg-white px-3 py-2 text-sm text-ink placeholder:text-ink-soft/60 focus:border-sage focus:outline-none"
+                      className="w-full rounded-lg border border-ink/15 bg-white px-4 py-3 text-sm leading-relaxed text-ink placeholder:text-ink-soft/60 focus:border-sage focus:outline-none"
                     />
+                    <span className="block text-xs text-ink-soft">
+                      Se muestran al alumno antes de iniciar el examen
+                    </span>
                   </label>
-                </div>
+                </section>
 
-                {/* 2. Calificación mínima y aprobación automática */}
-                <div className="space-y-4 border-t border-ink/10 pt-5">
-                  <label className="block w-48 space-y-2">
-                    <span className="text-sm font-medium text-ink">
+                {/* 2. Calificación mínima */}
+                <section className="space-y-4 border-t border-ink/10 pt-8">
+                  <div className="space-y-1">
+                    <h3 className="font-display text-base font-medium text-ink">
+                      Calificación
+                    </h3>
+                    <p className="text-xs text-ink-soft">
+                      Define el puntaje necesario para aprobar las preguntas de opción múltiple
+                    </p>
+                  </div>
+
+                  <label className="block max-w-xs space-y-2">
+                    <span className="block text-sm font-medium text-ink">
                       Calificación mínima (%)
                     </span>
                     <input
-                      type="number"
-                      required
-                      min={0}
-                      max={100}
-                      step={1}
-                      value={examDraft.passingScore}
-                      onChange={(e) =>
+                      type="text"
+                      inputMode="numeric"
+                      pattern="[0-9]*"
+                      maxLength={3}
+                      value={examDraft.passingScoreText}
+                      onChange={(e) => {
+                        const next = e.target.value.replace(/\D/g, "");
+                        if (next !== "" && Number(next) > 100) return;
                         setExamDraft((prev) =>
-                          prev ? { ...prev, passingScore: e.target.value } : prev,
-                        )
-                      }
-                      className="h-10 w-full rounded-lg border border-ink/15 bg-white px-3 text-sm tabular-nums text-ink focus:border-sage focus:outline-none"
+                          prev ? { ...prev, passingScoreText: next } : prev,
+                        );
+                      }}
+                      className="h-11 w-32 rounded-lg border border-ink/15 bg-white px-4 text-sm tabular-nums text-ink focus:border-sage focus:outline-none"
                     />
-                  </label>
-
-                  <label className="flex cursor-pointer items-start justify-between gap-4 rounded-lg border border-ink/10 px-4 py-3">
-                    <div className="space-y-1">
-                      <span className="block text-sm text-ink">
-                        Aprobación automática al entregar
-                      </span>
-                      <span className="block text-xs text-ink-soft">
-                        Aplica a preguntas abiertas o archivo/enlace externo; opción múltiple siempre se evalúa al instante
-                      </span>
-                    </div>
-                    <input
-                      type="checkbox"
-                      checked={examDraft.autoApproveExternal}
-                      onChange={(e) =>
-                        setExamDraft((prev) =>
-                          prev ? { ...prev, autoApproveExternal: e.target.checked } : prev,
-                        )
-                      }
-                      className="mt-1 h-4 w-4 shrink-0 rounded border-ink/25 accent-sage"
-                    />
-                  </label>
-                </div>
-
-                {/* 3. Preguntas del formulario */}
-                <div className="space-y-4 border-t border-ink/10 pt-5">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-sm font-medium text-ink">
-                      Preguntas del formulario
+                    <span className="block text-xs text-ink-soft">
+                      Escribe un número entero entre 0 y 100
                     </span>
+                  </label>
+
+                  <p className="rounded-xl border border-ink/10 bg-sand/40 px-4 py-3 text-xs leading-relaxed text-ink-soft">
+                    Las preguntas abiertas, archivos y formularios externos se revisan manualmente en Entregas.
+                  </p>
+                </section>
+
+                {/* 3. Preguntas */}
+                <section className="space-y-4 border-t border-ink/10 pt-8">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div className="space-y-1">
+                      <h3 className="font-display text-base font-medium text-ink">
+                        Preguntas
+                      </h3>
+                      <p className="text-xs text-ink-soft">
+                        Combina preguntas de opción múltiple y preguntas abiertas
+                      </p>
+                    </div>
                     <div className="flex flex-wrap items-center gap-2">
                       <button
                         type="button"
                         onClick={() => addExamQuestion("opcion_multiple")}
-                        className="inline-flex h-8 items-center gap-1 rounded-lg border border-ink/15 bg-white px-3 text-xs font-medium text-ink transition-colors hover:bg-sand"
+                        className="inline-flex h-9 items-center gap-2 rounded-lg border border-ink/15 bg-white px-3 text-xs font-medium text-ink transition-colors hover:bg-sand"
                       >
                         <Icon name="plus" />
                         <span>Opción múltiple</span>
@@ -2633,7 +2692,7 @@ export function LmsCourseEditor({ initialCourse }: { initialCourse: CourseDetail
                       <button
                         type="button"
                         onClick={() => addExamQuestion("abierta")}
-                        className="inline-flex h-8 items-center gap-1 rounded-lg border border-ink/15 bg-white px-3 text-xs font-medium text-ink-soft transition-colors hover:bg-sand hover:text-ink"
+                        className="inline-flex h-9 items-center gap-2 rounded-lg border border-ink/15 bg-white px-3 text-xs font-medium text-ink-soft transition-colors hover:bg-sand hover:text-ink"
                       >
                         <Icon name="plus" />
                         <span>Pregunta abierta</span>
@@ -2642,15 +2701,15 @@ export function LmsCourseEditor({ initialCourse }: { initialCourse: CourseDetail
                   </div>
 
                   {examDraft.questions.length === 0 ? (
-                    <p className="text-xs text-ink-soft">
-                      Sin preguntas añadidas. Puedes agregar preguntas o usar un archivo/enlace externo
-                    </p>
+                    <div className="rounded-xl border border-dashed border-ink/15 bg-sand/30 px-4 py-5 text-xs leading-relaxed text-ink-soft">
+                      Aún no hay preguntas añadidas. Puedes agregar preguntas o usar un archivo o enlace externo
+                    </div>
                   ) : (
-                    <div className="space-y-3">
+                    <div className="space-y-4">
                       {examDraft.questions.map((q, qIdx) => (
                         <div
                           key={q.localId}
-                          className="space-y-3 rounded-xl border border-ink/10 bg-sand/30 p-4"
+                          className="space-y-4 rounded-xl border border-ink/10 bg-sand/40 p-4 sm:p-5"
                         >
                           <div className="flex items-center justify-between gap-2">
                             <span className="text-xs font-medium tabular-nums text-ink-soft">
@@ -2663,7 +2722,7 @@ export function LmsCourseEditor({ initialCourse }: { initialCourse: CourseDetail
                                 disabled={qIdx === 0}
                                 onClick={() => moveExamQuestion(qIdx, -1)}
                                 aria-label="Subir pregunta"
-                                className="inline-flex h-7 w-7 items-center justify-center rounded-md text-ink-soft hover:bg-white hover:text-ink disabled:opacity-35"
+                                className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-ink-soft transition-colors hover:bg-white hover:text-ink disabled:opacity-35"
                               >
                                 <Icon name="up" />
                               </button>
@@ -2672,7 +2731,7 @@ export function LmsCourseEditor({ initialCourse }: { initialCourse: CourseDetail
                                 disabled={qIdx === examDraft.questions.length - 1}
                                 onClick={() => moveExamQuestion(qIdx, 1)}
                                 aria-label="Bajar pregunta"
-                                className="inline-flex h-7 w-7 items-center justify-center rounded-md text-ink-soft hover:bg-white hover:text-ink disabled:opacity-35"
+                                className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-ink-soft transition-colors hover:bg-white hover:text-ink disabled:opacity-35"
                               >
                                 <Icon name="down" />
                               </button>
@@ -2680,93 +2739,105 @@ export function LmsCourseEditor({ initialCourse }: { initialCourse: CourseDetail
                                 type="button"
                                 onClick={() => removeExamQuestion(q.localId)}
                                 aria-label="Eliminar pregunta"
-                                className="inline-flex h-7 w-7 items-center justify-center rounded-md text-ink-soft hover:bg-white hover:text-terracotta-dark"
+                                className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-ink-soft transition-colors hover:bg-white hover:text-terracotta-dark"
                               >
                                 <Icon name="trash" />
                               </button>
                             </div>
                           </div>
 
-                          <input
-                            type="text"
-                            required
-                            minLength={2}
-                            maxLength={2000}
-                            value={q.prompt}
-                            onChange={(e) =>
-                              updateExamQuestion(q.localId, (prev) => ({
-                                ...prev,
-                                prompt: e.target.value,
-                              }))
-                            }
-                            placeholder="Enunciado de la pregunta"
-                            className="h-10 w-full rounded-lg border border-ink/15 bg-white px-3 text-sm text-ink placeholder:text-ink-soft/60 focus:border-sage focus:outline-none"
-                          />
+                          <label className="block space-y-2">
+                            <span className="block text-sm font-medium text-ink">
+                              Enunciado
+                            </span>
+                            <input
+                              type="text"
+                              required
+                              minLength={2}
+                              maxLength={2000}
+                              value={q.prompt}
+                              onChange={(e) =>
+                                updateExamQuestion(q.localId, (prev) => ({
+                                  ...prev,
+                                  prompt: e.target.value,
+                                }))
+                              }
+                              placeholder="Escribe la pregunta para el alumno"
+                              className="h-11 w-full rounded-lg border border-ink/15 bg-white px-4 text-sm text-ink placeholder:text-ink-soft/60 focus:border-sage focus:outline-none"
+                            />
+                          </label>
 
                           {q.kind === "opcion_multiple" ? (
-                            <div className="space-y-2">
-                              {q.options.map((opt, optIdx) => (
-                                <div key={optIdx} className="flex items-center gap-2">
-                                  <input
-                                    type="radio"
-                                    name={`correct-${q.localId}`}
-                                    checked={q.correctOptionIndex === optIdx}
-                                    onChange={() =>
-                                      updateExamQuestion(q.localId, (prev) => ({
-                                        ...prev,
-                                        correctOptionIndex: optIdx,
-                                      }))
-                                    }
-                                    aria-label={`Marcar opción ${optIdx + 1} como correcta`}
-                                    className="h-4 w-4 shrink-0 accent-sage"
-                                  />
-                                  <input
-                                    type="text"
-                                    required
-                                    maxLength={500}
-                                    value={opt}
-                                    onChange={(e) =>
-                                      updateExamQuestion(q.localId, (prev) => {
-                                        const options = [...prev.options];
-                                        options[optIdx] = e.target.value;
-                                        return { ...prev, options };
-                                      })
-                                    }
-                                    placeholder={`Opción ${optIdx + 1}`}
-                                    className="h-9 min-w-0 flex-1 rounded-lg border border-ink/15 bg-white px-3 text-sm text-ink placeholder:text-ink-soft/60 focus:border-sage focus:outline-none"
-                                  />
-                                  {q.options.length > 2 ? (
-                                    <button
-                                      type="button"
-                                      onClick={() =>
+                            <div className="space-y-3">
+                              <p className="text-xs text-ink-soft">
+                                Marca el círculo de la respuesta correcta (mínimo 3 opciones)
+                              </p>
+
+                              <div className="space-y-2">
+                                {q.options.map((opt, optIdx) => (
+                                  <div key={optIdx} className="flex items-center gap-3">
+                                    <input
+                                      type="radio"
+                                      name={`correct-${q.localId}`}
+                                      checked={q.correctOptionIndex === optIdx}
+                                      onChange={() =>
+                                        updateExamQuestion(q.localId, (prev) => ({
+                                          ...prev,
+                                          correctOptionIndex: optIdx,
+                                        }))
+                                      }
+                                      aria-label={`Marcar opción ${optIdx + 1} como correcta`}
+                                      className="h-4 w-4 shrink-0 accent-sage"
+                                    />
+                                    <input
+                                      type="text"
+                                      required
+                                      maxLength={500}
+                                      value={opt}
+                                      onChange={(e) =>
                                         updateExamQuestion(q.localId, (prev) => {
-                                          const options = prev.options.filter(
-                                            (_, i) => i !== optIdx,
-                                          );
-                                          const nextCorrect =
-                                            prev.correctOptionIndex === optIdx
-                                              ? 0
-                                              : prev.correctOptionIndex > optIdx
-                                                ? prev.correctOptionIndex - 1
-                                                : prev.correctOptionIndex;
-                                          return {
-                                            ...prev,
-                                            options,
-                                            correctOptionIndex: Math.min(
-                                              nextCorrect,
-                                              Math.max(0, options.length - 1),
-                                            ),
-                                          };
+                                          const options = [...prev.options];
+                                          options[optIdx] = e.target.value;
+                                          return { ...prev, options };
                                         })
                                       }
-                                      aria-label="Quitar opción"
-                                      className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-ink-soft hover:bg-white hover:text-terracotta-dark"
-                                    >
-                                      <Icon name="close" />
-                                    </button>
-                                  ) : null}
-                                </div>
-                              ))}
+                                      placeholder={`Opción ${optIdx + 1}`}
+                                      className="h-11 min-w-0 flex-1 rounded-lg border border-ink/15 bg-white px-4 text-sm text-ink placeholder:text-ink-soft/60 focus:border-sage focus:outline-none"
+                                    />
+                                    {q.options.length > 3 ? (
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          updateExamQuestion(q.localId, (prev) => {
+                                            if (prev.options.length <= 3) return prev;
+                                            const options = prev.options.filter(
+                                              (_, i) => i !== optIdx,
+                                            );
+                                            const nextCorrect =
+                                              prev.correctOptionIndex === optIdx
+                                                ? 0
+                                                : prev.correctOptionIndex > optIdx
+                                                  ? prev.correctOptionIndex - 1
+                                                  : prev.correctOptionIndex;
+                                            return {
+                                              ...prev,
+                                              options,
+                                              correctOptionIndex: Math.min(
+                                                nextCorrect,
+                                                Math.max(0, options.length - 1),
+                                              ),
+                                            };
+                                          })
+                                        }
+                                        aria-label="Quitar opción"
+                                        className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-ink-soft transition-colors hover:bg-white hover:text-terracotta-dark"
+                                      >
+                                        <Icon name="close" />
+                                      </button>
+                                    ) : null}
+                                  </div>
+                                ))}
+                              </div>
 
                               {q.options.length < 6 ? (
                                 <button
@@ -2777,10 +2848,10 @@ export function LmsCourseEditor({ initialCourse }: { initialCourse: CourseDetail
                                       options: [...prev.options, ""],
                                     }))
                                   }
-                                  className="inline-flex h-8 items-center gap-1 rounded-lg px-2 text-xs font-medium text-ink-soft hover:bg-white hover:text-ink"
+                                  className="inline-flex h-9 items-center gap-2 rounded-lg px-3 text-xs font-medium text-ink-soft transition-colors hover:bg-white hover:text-ink"
                                 >
                                   <Icon name="plus" />
-                                  <span>Opción</span>
+                                  <span>Agregar opción</span>
                                 </button>
                               ) : null}
                             </div>
@@ -2789,13 +2860,19 @@ export function LmsCourseEditor({ initialCourse }: { initialCourse: CourseDetail
                       ))}
                     </div>
                   )}
-                </div>
+                </section>
 
-                {/* 4. Archivo del examen (PDF o imagen, opcional) */}
-                <div className="space-y-2 border-t border-ink/10 pt-5">
-                  <span className="block text-sm font-medium text-ink">
-                    Archivo del examen (opcional)
-                  </span>
+                {/* 4. Archivo adjunto */}
+                <section className="space-y-4 border-t border-ink/10 pt-8">
+                  <div className="space-y-1">
+                    <h3 className="font-display text-base font-medium text-ink">
+                      Archivo adjunto
+                    </h3>
+                    <p className="text-xs text-ink-soft">
+                      Documento PDF o imagen de apoyo opcional (máx. 25 MB)
+                    </p>
+                  </div>
+
                   <input
                     ref={examFileInputRef}
                     type="file"
@@ -2805,11 +2882,11 @@ export function LmsCourseEditor({ initialCourse }: { initialCourse: CourseDetail
                     tabIndex={-1}
                   />
                   {examDraft.attachmentFile ? (
-                    <div className="flex items-center justify-between gap-3 rounded-xl border border-ink/10 bg-sand/30 px-4 py-3">
+                    <div className="flex items-center justify-between gap-3 rounded-xl border border-ink/10 bg-sand/40 px-4 py-3">
                       <div className="flex min-w-0 items-center gap-3">
                         <Icon name="pdf" className="text-ink-soft" />
                         <div className="min-w-0">
-                          <p className="truncate text-sm text-ink">
+                          <p className="truncate text-sm font-medium text-ink">
                             {examDraft.attachmentName || examDraft.attachmentFile}
                           </p>
                           {examDraft.attachmentSizeBytes > 0 ? (
@@ -2834,7 +2911,7 @@ export function LmsCourseEditor({ initialCourse }: { initialCourse: CourseDetail
                               : prev,
                           )
                         }
-                        className="inline-flex h-8 shrink-0 items-center rounded-lg px-2 text-xs text-ink-soft hover:bg-white hover:text-terracotta-dark"
+                        className="inline-flex h-9 shrink-0 items-center rounded-lg px-3 text-xs font-medium text-ink-soft transition-colors hover:bg-white hover:text-terracotta-dark"
                       >
                         Quitar
                       </button>
@@ -2844,13 +2921,13 @@ export function LmsCourseEditor({ initialCourse }: { initialCourse: CourseDetail
                       type="button"
                       disabled={uploadingExamFile}
                       onClick={() => examFileInputRef.current?.click()}
-                      className="inline-flex h-9 items-center gap-2 rounded-lg border border-ink/15 bg-white px-3 text-xs font-medium text-ink transition-colors hover:bg-sand disabled:opacity-60"
+                      className="inline-flex h-11 items-center gap-2 rounded-lg border border-ink/15 bg-white px-4 text-sm font-medium text-ink transition-colors hover:bg-sand disabled:opacity-60"
                     >
                       <Icon name="upload" />
                       <span>
                         {uploadingExamFile
                           ? "Subiendo archivo…"
-                          : "Subir PDF o imagen (máx. 25 MB)"}
+                          : "Subir PDF o imagen"}
                       </span>
                     </button>
                   )}
@@ -2859,14 +2936,23 @@ export function LmsCourseEditor({ initialCourse }: { initialCourse: CourseDetail
                       {examFileError}
                     </p>
                   ) : null}
-                </div>
+                </section>
 
-                {/* 5. Enlace a formulario externo o actividad */}
-                <div className="space-y-3 border-t border-ink/10 pt-5">
-                  <span className="block text-sm font-medium text-ink">
-                    Enlace a formulario externo (opcional)
-                  </span>
-                  <div className="flex flex-col gap-3 sm:flex-row">
+                {/* 5. Formulario externo */}
+                <section className="space-y-4 border-t border-ink/10 pt-8">
+                  <div className="space-y-1">
+                    <h3 className="font-display text-base font-medium text-ink">
+                      Formulario externo
+                    </h3>
+                    <p className="text-xs text-ink-soft">
+                      Útil si la actividad se responde fuera de la plataforma
+                    </p>
+                  </div>
+
+                  <label className="block space-y-2">
+                    <span className="block text-sm font-medium text-ink">
+                      Enlace al formulario externo (opcional)
+                    </span>
                     <input
                       type="url"
                       maxLength={2000}
@@ -2877,34 +2963,25 @@ export function LmsCourseEditor({ initialCourse }: { initialCourse: CourseDetail
                         )
                       }
                       placeholder="https://..."
-                      className="h-10 w-full rounded-lg border border-ink/15 bg-white px-3 text-sm text-ink placeholder:text-ink-soft/60 focus:border-sage focus:outline-none sm:flex-1"
+                      className="h-11 w-full rounded-lg border border-ink/15 bg-white px-4 text-sm text-ink placeholder:text-ink-soft/60 focus:border-sage focus:outline-none"
                     />
-                    <input
-                      type="text"
-                      maxLength={160}
-                      value={examDraft.externalLabel}
-                      onChange={(e) =>
-                        setExamDraft((prev) =>
-                          prev ? { ...prev, externalLabel: e.target.value } : prev,
-                        )
-                      }
-                      placeholder="Abrir formulario"
-                      className="h-10 w-full rounded-lg border border-ink/15 bg-white px-3 text-sm text-ink placeholder:text-ink-soft/60 focus:border-sage focus:outline-none sm:flex-1"
-                    />
-                  </div>
-                </div>
+                    <span className="block text-xs text-ink-soft">
+                      Pega la dirección completa del formulario o actividad externa
+                    </span>
+                  </label>
+                </section>
 
                 {examError ? (
                   <p
                     role="alert"
-                    className="rounded-lg border border-terracotta/40 bg-terracotta/10 px-3 py-2 text-xs text-ink"
+                    className="rounded-xl border border-terracotta/40 bg-terracotta/10 px-4 py-3 text-sm text-ink"
                   >
                     {examError}
                   </p>
                 ) : null}
               </div>
 
-              <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-ink/10 px-6 py-4">
+              <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-ink/10 bg-white px-5 py-4 sm:px-8">
                 <div>
                   {examDraft.id ? (
                     confirmDeleteExamDrawer ? (
@@ -2913,14 +2990,14 @@ export function LmsCourseEditor({ initialCourse }: { initialCourse: CourseDetail
                           type="button"
                           disabled={savingExam}
                           onClick={handleDeleteExamFromDrawer}
-                          className="inline-flex h-9 items-center rounded-lg border border-terracotta/40 bg-terracotta/15 px-3 text-xs font-medium text-ink hover:bg-terracotta/25 disabled:opacity-60"
+                          className="inline-flex h-10 items-center rounded-lg border border-terracotta/40 bg-terracotta/15 px-3 text-xs font-medium text-ink transition-colors hover:bg-terracotta/25 disabled:opacity-60"
                         >
                           Confirmar
                         </button>
                         <button
                           type="button"
                           onClick={() => setConfirmDeleteExamDrawer(false)}
-                          className="inline-flex h-9 items-center rounded-lg px-2 text-xs text-ink-soft hover:text-ink"
+                          className="inline-flex h-10 items-center rounded-lg px-3 text-xs text-ink-soft transition-colors hover:text-ink"
                         >
                           Cancelar
                         </button>
@@ -2929,7 +3006,7 @@ export function LmsCourseEditor({ initialCourse }: { initialCourse: CourseDetail
                       <button
                         type="button"
                         onClick={() => setConfirmDeleteExamDrawer(true)}
-                        className="inline-flex h-9 items-center rounded-lg px-2 text-sm text-ink-soft transition-colors hover:text-terracotta-dark"
+                        className="inline-flex h-10 items-center rounded-lg px-3 text-sm text-ink-soft transition-colors hover:text-terracotta-dark"
                       >
                         Eliminar
                       </button>
@@ -2937,18 +3014,18 @@ export function LmsCourseEditor({ initialCourse }: { initialCourse: CourseDetail
                   ) : null}
                 </div>
 
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-3">
                   <button
                     type="button"
-                    onClick={closeExamDrawer}
-                    className="inline-flex h-10 items-center rounded-lg border border-ink/15 bg-white px-4 text-sm text-ink-soft transition-colors hover:bg-sand hover:text-ink"
+                    onClick={closeExamModal}
+                    className="inline-flex h-11 items-center rounded-lg border border-ink/15 bg-white px-4 text-sm font-medium text-ink-soft transition-colors hover:bg-sand hover:text-ink"
                   >
                     Cancelar
                   </button>
                   <button
                     type="submit"
                     disabled={savingExam || uploadingExamFile}
-                    className="inline-flex h-10 items-center rounded-lg bg-sage px-4 text-sm font-medium text-white transition-colors hover:bg-sage-dark disabled:opacity-60"
+                    className="inline-flex h-11 items-center rounded-lg bg-sage px-5 text-sm font-medium text-white transition-colors hover:bg-sage-dark disabled:opacity-60"
                   >
                     {savingExam ? "Guardando…" : "Guardar examen"}
                   </button>

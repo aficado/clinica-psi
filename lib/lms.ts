@@ -47,13 +47,11 @@ export interface CourseExamItem {
   title: string;
   instructions: string;
   passingScore: number;
-  autoApproveExternal: boolean;
   attachmentFile: string;
   attachmentName: string;
   attachmentMime: string;
   attachmentSizeBytes: number;
   externalUrl: string;
-  externalLabel: string;
   position: number;
   createdAt: number;
   updatedAt: number;
@@ -277,13 +275,11 @@ export interface UpsertCourseExamInput {
   title: string;
   instructions?: string;
   passingScore?: number;
-  autoApproveExternal?: boolean;
   attachmentFile?: string;
   attachmentName?: string;
   attachmentMime?: string;
   attachmentSizeBytes?: number;
   externalUrl?: string;
-  externalLabel?: string;
   position?: number;
   questions?: ExamQuestionInput[];
 }
@@ -484,13 +480,11 @@ function mapCourseExam(
     title: String(row.title),
     instructions: String(row.instructions ?? ""),
     passingScore: Number(row.passing_score ?? 70),
-    autoApproveExternal: Number(row.auto_approve_external ?? 0) === 1,
     attachmentFile: String(row.attachment_file ?? ""),
     attachmentName: String(row.attachment_name ?? ""),
     attachmentMime: String(row.attachment_mime ?? ""),
     attachmentSizeBytes: Number(row.attachment_size_bytes ?? 0),
     externalUrl: String(row.external_url ?? ""),
-    externalLabel: String(row.external_label ?? ""),
     position: Number(row.position ?? 0),
     createdAt: Number(row.created_at),
     updatedAt: Number(row.updated_at),
@@ -1920,13 +1914,6 @@ export function upsertCourseExam(
     return { ok: false, error: "La calificación mínima debe ser un entero entre 0 y 100." };
   }
 
-  const autoApproveExternal =
-    input.autoApproveExternal !== undefined
-      ? input.autoApproveExternal
-      : existing
-        ? existing.autoApproveExternal
-        : false;
-
   const instructions =
     input.instructions !== undefined
       ? input.instructions.trim()
@@ -1978,13 +1965,6 @@ export function upsertCourseExam(
     externalUrl = normalized;
   }
 
-  const externalLabel =
-    input.externalLabel !== undefined
-      ? input.externalLabel.trim().slice(0, 160)
-      : existing
-        ? existing.externalLabel
-        : "";
-
   let normalizedQuestions: Array<{
     kind: ExamQuestionKind;
     prompt: string;
@@ -2008,10 +1988,10 @@ export function upsertCourseExam(
         const options = Array.isArray(q.options)
           ? q.options.map((opt) => String(opt).trim()).filter(Boolean)
           : [];
-        if (options.length < 2) {
+        if (options.length < 3) {
           return {
             ok: false,
-            error: `La pregunta ${i + 1} de opción múltiple necesita al menos 2 opciones.`,
+            error: `La pregunta ${i + 1} de opción múltiple necesita al menos 3 opciones.`,
           };
         }
         const correctIdx = q.correctOptionIndex;
@@ -2078,22 +2058,20 @@ export function upsertCourseExam(
       db.prepare(
         `UPDATE course_exams
          SET module_id = ?, title = ?, instructions = ?, passing_score = ?,
-             auto_approve_external = ?, attachment_file = ?, attachment_name = ?,
+             attachment_file = ?, attachment_name = ?,
              attachment_mime = ?, attachment_size_bytes = ?, external_url = ?,
-             external_label = ?, position = ?, updated_at = ?
+             position = ?, updated_at = ?
          WHERE id = ?`,
       ).run(
         input.moduleId,
         title,
         instructions,
         passingScore,
-        autoApproveExternal ? 1 : 0,
         attachmentFile,
         attachmentName,
         attachmentMime,
         attachmentSizeBytes,
         externalUrl,
-        externalLabel,
         position,
         now,
         existing.id,
@@ -2111,10 +2089,10 @@ export function upsertCourseExam(
         .prepare(
           `INSERT INTO course_exams (
             course_id, module_id, title, instructions, passing_score,
-            auto_approve_external, attachment_file, attachment_name,
-            attachment_mime, attachment_size_bytes, external_url, external_label,
+            attachment_file, attachment_name,
+            attachment_mime, attachment_size_bytes, external_url,
             position, created_at, updated_at
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         )
         .run(
           input.courseId,
@@ -2122,13 +2100,11 @@ export function upsertCourseExam(
           title,
           instructions,
           passingScore,
-          autoApproveExternal ? 1 : 0,
           attachmentFile,
           attachmentName,
           attachmentMime,
           attachmentSizeBytes,
           externalUrl,
-          externalLabel,
           position,
           now,
           now,
@@ -2409,19 +2385,15 @@ export function submitExamAttempt(
   const scorePercent = mcTotal > 0 ? Math.round((mcCorrect / mcTotal) * 100) : null;
 
   let status: ExamAttemptStatus;
-  if (mcTotal > 0 && openCount === 0) {
-    status = (scorePercent ?? 0) >= exam.passingScore ? "aprobado" : "reprobado";
-  } else if (openCount > 0) {
-    if (mcTotal > 0 && (scorePercent ?? 0) < exam.passingScore) {
-      status = "reprobado";
-    } else if (exam.autoApproveExternal) {
-      status = "aprobado";
-    } else {
-      status = "pendiente_revision";
-    }
-  } else {
-    status = exam.autoApproveExternal ? "aprobado" : "pendiente_revision";
-  }
+  const requiresManualReview =
+    openCount > 0 ||
+    Boolean(exam.externalUrl) ||
+    Boolean(exam.attachmentFile) ||
+    Boolean(submissionFile);
+  if (mcTotal > 0 && (scorePercent ?? 0) < exam.passingScore) status = "reprobado";
+  else if (requiresManualReview) status = "pendiente_revision";
+  else if (mcTotal > 0) status = "aprobado";
+  else status = "pendiente_revision";
 
   const now = Date.now();
   const reviewedAt = status === "pendiente_revision" ? null : now;

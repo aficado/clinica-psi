@@ -235,7 +235,7 @@ export function ExamRunner({
           res.attempt.status === "aprobado"
             ? "Examen aprobado. El avance de este segmento ya quedó consolidado."
             : res.attempt.status === "pendiente_revision"
-              ? "Entrega recibida. Queda en espera de revisión docente."
+              ? "Entrega recibida. Queda en revisión del docente."
               : "Intento registrado. Revisa el resultado y vuelve a intentarlo cuando estés listo.",
         );
         onAttemptSubmitted(res.attempt, res.progress);
@@ -326,7 +326,7 @@ export function ExamRunner({
                 />
               </div>
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="min-w-0">
+                <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-medium text-ink">
                     {exam.attachmentName || "Archivo del examen"}
                   </p>
@@ -337,9 +337,9 @@ export function ExamRunner({
                 <a
                   href={`/api/lms/exam-file/${exam.id}?download=1`}
                   download
-                  className="no-underline inline-flex h-11 shrink-0 items-center gap-2 rounded-(--radius-btn) border border-ink/15 bg-white px-4 text-sm font-medium text-ink transition-colors hover:border-sage hover:text-sage"
+                  className="no-underline inline-flex h-11 w-full shrink-0 items-center justify-center gap-2 rounded-(--radius-btn) border border-ink/15 bg-white px-4 text-sm font-medium text-ink transition-colors hover:border-sage hover:text-sage sm:w-auto"
                 >
-                  <Icon name="download" className="h-4 w-4 text-ink-soft" />
+                  <Icon name="download" className="h-4 w-4 shrink-0 text-ink-soft" />
                   <span>Descargar archivo del examen</span>
                 </a>
               </div>
@@ -376,9 +376,9 @@ export function ExamRunner({
               <a
                 href={`/api/lms/exam-file/${exam.id}?download=1`}
                 download
-                className="no-underline inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-(--radius-btn) border border-ink/15 bg-white px-4 text-sm font-medium text-ink transition-colors hover:border-sage hover:text-sage"
+                className="no-underline inline-flex h-11 w-full shrink-0 items-center justify-center gap-2 rounded-(--radius-btn) border border-ink/15 bg-white px-4 text-sm font-medium text-ink transition-colors hover:border-sage hover:text-sage sm:w-auto"
               >
-                <Icon name="download" className="h-4 w-4 text-ink-soft" />
+                <Icon name="download" className="h-4 w-4 shrink-0 text-ink-soft" />
                 <span>Descargar PDF del examen</span>
               </a>
             </div>
@@ -407,10 +407,8 @@ export function ExamRunner({
                 <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6M15 3h6v6M10 14 21 3" />
               </svg>
             </span>
-            <div className="min-w-0">
-              <h2 className="text-sm font-medium text-ink">
-                {exam.externalLabel || "Formulario externo"}
-              </h2>
+            <div className="min-w-0 flex-1">
+              <h2 className="text-sm font-medium text-ink">Formulario externo</h2>
               <p className="truncate text-xs text-ink-soft">{getShortHost(exam.externalUrl)}</p>
             </div>
           </div>
@@ -419,9 +417,9 @@ export function ExamRunner({
             href={exam.externalUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="no-underline inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-(--radius-btn) border border-ink/15 bg-white px-4 text-sm font-medium text-ink transition-colors hover:border-sage hover:text-sage"
+            className="no-underline inline-flex h-11 w-full shrink-0 items-center justify-center gap-2 rounded-(--radius-btn) border border-ink/15 bg-white px-4 text-sm font-medium text-ink transition-colors hover:border-sage hover:text-sage sm:w-auto"
           >
-            <span>{exam.externalLabel || "Abrir formulario"}</span>
+            <span>Abrir formulario</span>
             <svg
               viewBox="0 0 24 24"
               fill="none"
@@ -430,7 +428,7 @@ export function ExamRunner({
               strokeLinecap="round"
               strokeLinejoin="round"
               aria-hidden="true"
-              className="h-4 w-4 text-ink-soft"
+              className="h-4 w-4 shrink-0 text-ink-soft"
             >
               <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6M15 3h6v6M10 14 21 3" />
             </svg>
@@ -495,10 +493,12 @@ export function ExamRunner({
               <a
                 href={`/api/lms/attempt-file/${approvedAttempt.id}`}
                 download
-                className="no-underline inline-flex h-10 items-center gap-2 rounded-(--radius-btn) border border-ink/15 bg-white px-4 text-xs font-medium text-ink transition-colors hover:border-sage hover:text-sage"
+                className="no-underline inline-flex h-10 max-w-full min-w-0 items-center gap-2 rounded-(--radius-btn) border border-ink/15 bg-white px-4 text-xs font-medium text-ink transition-colors hover:border-sage hover:text-sage"
               >
-                <Icon name="download" className="h-4 w-4 text-ink-soft" />
-                <span>{approvedAttempt.submissionName || "Descargar archivo enviado"}</span>
+                <Icon name="download" className="h-4 w-4 shrink-0 text-ink-soft" />
+                <span className="truncate">
+                  {approvedAttempt.submissionName || "Descargar archivo enviado"}
+                </span>
               </a>
             </div>
           ) : null}
@@ -541,18 +541,20 @@ export function ExamRunner({
               )}
             >
               <div className="flex flex-wrap items-start justify-between gap-3">
-                <div className="space-y-1">
+                <div className="min-w-0 flex-1 space-y-1">
                   <p className="text-sm font-medium text-ink tabular-nums">
                     {latestAttempt.status === "pendiente_revision"
-                      ? "Respuestas enviadas y en revisión"
+                      ? "Entrega en revisión del docente"
                       : latestAttempt.scorePercent !== null
                         ? `Resultado: ${latestAttempt.scorePercent}% · mínimo ${exam.passingScore}%`
                         : "Intento no aprobado"}
                   </p>
 
-                  {latestAttempt.status === "pendiente_revision" && latestAttempt.mcTotal > 0 ? (
+                  {latestAttempt.status === "pendiente_revision" ? (
                     <p className="text-sm text-ink-soft tabular-nums">
-                      En opción múltiple obtuviste {latestAttempt.mcCorrect} de {latestAttempt.mcTotal} correctas. El resto está pendiente de revisión.
+                      {latestAttempt.mcTotal > 0
+                        ? `En opción múltiple obtuviste ${latestAttempt.mcCorrect} de ${latestAttempt.mcTotal} correctas. El resto de tu entrega queda en revisión del docente.`
+                        : "Tu entrega queda en revisión del docente. El avance de este segmento se consolidará cuando sea aprobada."}
                     </p>
                   ) : null}
 
@@ -582,10 +584,12 @@ export function ExamRunner({
                   <a
                     href={`/api/lms/attempt-file/${latestAttempt.id}`}
                     download
-                    className="no-underline inline-flex h-10 items-center gap-2 rounded-(--radius-btn) border border-ink/15 bg-white px-4 text-xs font-medium text-ink transition-colors hover:border-sage hover:text-sage"
+                    className="no-underline inline-flex h-10 max-w-full min-w-0 items-center gap-2 rounded-(--radius-btn) border border-ink/15 bg-white px-4 text-xs font-medium text-ink transition-colors hover:border-sage hover:text-sage"
                   >
-                    <Icon name="download" className="h-4 w-4 text-ink-soft" />
-                    <span>{latestAttempt.submissionName || "Descargar archivo enviado"}</span>
+                    <Icon name="download" className="h-4 w-4 shrink-0 text-ink-soft" />
+                    <span className="truncate">
+                      {latestAttempt.submissionName || "Descargar archivo enviado"}
+                    </span>
                   </a>
                 </div>
               ) : null}
@@ -671,7 +675,12 @@ export function ExamRunner({
 
           {/* Nota de entrega y subida de archivo opcional */}
           {showUploadBlock ? (
-            <div className="space-y-4 border-t border-ink/10 pt-6">
+            <div
+              className={cn(
+                "space-y-4",
+                (exam.questions.length > 0 || isAdminPreview) && "border-t border-ink/10 pt-6",
+              )}
+            >
               <div>
                 <label
                   htmlFor="exam-student-note"

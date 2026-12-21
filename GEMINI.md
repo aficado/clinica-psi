@@ -27,8 +27,9 @@ Aplicación monolítica modular en Next.js 15 + `node:sqlite` (WAL) + almacenami
    - Cada lección tiene `counts_for_progress` (checkbox `Cuenta para %`), descripción/instrucciones markdown, video protegido sin descarga (`/api/lms/video/[lessonId]`), archivos descargables privados (PDF máx. 25 MB, imágenes máx. 10 MB vía `/api/lms/resource/[resourceId]`) y enlaces externos.
    - **Progreso (`computeCourseProgress`)**: denominador `N` = lecciones con `counts_for_progress = 1`. Segmentos sin examen consolidan de inmediato; segmentos con examen consolidan al aprobar el examen del segmento. **Sin certificados** por completar segmentos.
 3. **Exámenes y entregas (`/admin/lms/entregas`)**:
-   - Preguntas de opción múltiple (evaluación instantánea), preguntas abiertas (revisión manual del docente en `/admin/lms/entregas`), archivo descargable (PDF/imagen) y enlace a formulario externo.
-   - **Importante:** revisar ajustes obligatorios pendientes en [PENDIENTES_SIGUIENTE_SESION.md](./PENDIENTES_SIGUIENTE_SESION.md) antes de continuar.
+   - Editor en modal centrado (`max-w-3xl`), calificación mínima numérica sin flechitas (`0..100`) y preguntas de opción múltiple con mínimo **3 opciones**.
+   - Enlace a formulario externo directo (`externalUrl`, sin etiqueta editable `externalLabel`).
+   - Sin aprobación automática (`autoApproveExternal` eliminado): las preguntas de opción múltiple se evalúan al instante; los exámenes con preguntas abiertas, archivo o enlace externo **siempre** pasan a revisión manual del docente en `/admin/lms/entregas` (si la parte de opción múltiple no alcanza la mínima, reprueba al instante).
 4. **Cobro manual externo (`3A`)**: alumnos con `role = 'student'` (`/aula/login`, `/aula/registro`), activación/revocación de inscripciones en 1 clic desde `/admin/lms/inscripciones`.
 5. **Paquete de despliegue VPS**: `deploy/` (`nginx.conf`, `raiz-viva.service`, `backup-sqlite.sh`, `README-VPS.md`).
 
