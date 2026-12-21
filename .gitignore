@@ -1,12 +1,45 @@
+# Dependencias y build
 node_modules/
 .next/
 out/
+coverage/
+*.tsbuildinfo
+
+# Variables de entorno y secretos (nunca subir tokens ni claves)
 .env
-.env.local
-.env.*.local
+.env.*
+!.env.example
+
+# Bases de datos locales SQLite
 data/*.db
 data/*.db-shm
 data/*.db-wal
+data/*.sqlite
+data/*.sqlite3
+backups/
+
+# Archivos subidos y medios privados/temporales
 storage/
-*.tsbuildinfo
+public/uploads/
+
+# Imágenes raster, videos, PDFs y capturas locales (mantener solo SVG y favicon)
+*.jpg
+*.jpeg
+*.png
+*.webp
+*.avif
+*.gif
+*.mp4
+*.webm
+*.mov
+*.mkv
+*.pdf
+
+# Logs, temporales y artefactos locales
+*.log
+npm-debug.log*
 .DS_Store
+Thumbs.db
+tmp/
+scratch/
+.taste-skill/
