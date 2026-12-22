@@ -32,37 +32,37 @@ interface LightingPalette {
 }
 
 const LIGHT_PALETTE_HERO: LightingPalette = {
-  exposure: 0.96,
-  envIntensity: 0.46,
-  hemiSky: "#fff6e8",
-  hemiGround: "#a99882",
-  hemiIntensity: 0.56,
-  keyColor: "#ffefd4",
-  keyIntensity: 2.45,
-  rimColor: "#f2c199",
-  rimIntensity: 1.55,
-  shadowColor: "#141d19",
-  shadowOpacity: 0.34,
-  pedestalColor: "#d6cab9",
-  pedestalBevelColor: "#c5b6a3",
-  dustColor: "#e8ca9c",
+  exposure: 1.02,
+  envIntensity: 0.56,
+  hemiSky: "#fffaf2",
+  hemiGround: "#d4c8b8",
+  hemiIntensity: 0.78,
+  keyColor: "#fff4e2",
+  keyIntensity: 2.35,
+  rimColor: "#f6d8b9",
+  rimIntensity: 0.95,
+  shadowColor: "#4b4136",
+  shadowOpacity: 0.18,
+  pedestalColor: "#e3dacd",
+  pedestalBevelColor: "#d5c9b8",
+  dustColor: "#e6cfa8",
 };
 
 const DARK_PALETTE_HERO: LightingPalette = {
-  exposure: 1.04,
-  envIntensity: 0.4,
-  hemiSky: "#d6e2dc",
-  hemiGround: "#1e2723",
-  hemiIntensity: 0.46,
-  keyColor: "#ffefd4",
-  keyIntensity: 2.1,
-  rimColor: "#f0c4a0",
-  rimIntensity: 1.85,
-  shadowColor: "#040706",
-  shadowOpacity: 0.42,
-  pedestalColor: "#333e38",
-  pedestalBevelColor: "#29332d",
-  dustColor: "#d7b98e",
+  exposure: 0.98,
+  envIntensity: 0.42,
+  hemiSky: "#e6e2da",
+  hemiGround: "#282927",
+  hemiIntensity: 0.52,
+  keyColor: "#fff1db",
+  keyIntensity: 2.05,
+  rimColor: "#e6ccb2",
+  rimIntensity: 1.35,
+  shadowColor: "#0c0d0c",
+  shadowOpacity: 0.3,
+  pedestalColor: "#343735",
+  pedestalBevelColor: "#2c2f2d",
+  dustColor: "#d8c3a5",
 };
 
 const LIGHT_PALETTE_PROCESS: LightingPalette = {
@@ -270,7 +270,7 @@ export function BotanicalStage3D({
 
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = isDarkMode() ? 1.04 : 0.92;
+    renderer.toneMappingExposure = isDarkMode() ? 0.98 : 1.02;
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFShadowMap;
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -414,9 +414,9 @@ export function BotanicalStage3D({
       dustMat = new THREE.PointsMaterial({
         size: 0.056,
         map: dustTex,
-        color: 0xe6c696,
+        color: 0xe6cfa8,
         transparent: true,
-        opacity: 0.36,
+        opacity: 0.28,
         depthWrite: false,
         sizeAttenuation: true,
       });

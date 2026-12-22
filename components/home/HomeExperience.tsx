@@ -12,6 +12,11 @@ import { formatVideoDuration } from "@/components/VideoPlayer";
 import { MapBlock } from "@/components/MapBlock";
 import { Button, Container, Icon, SectionTitle } from "@/components/ui";
 import { BotanicalStage3D } from "@/components/home/BotanicalStage3D";
+import {
+  PinnedStageVines,
+  ScrollVines,
+  type PinnedStageVinesHandle,
+} from "@/components/home/ScrollVines";
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -32,7 +37,11 @@ interface ProcessAct {
   phaseCaption: string;
   targetProgress: number;
   points: [string, string, string];
+  cardTitle: string;
+  chips: [string, string, string];
 }
+
+const HOME_CONTAINER_CLS = "px-4 sm:px-6 lg:px-14 xl:px-16 2xl:px-10";
 
 const PROCESS_ACTS: ProcessAct[] = [
   {
@@ -41,12 +50,14 @@ const PROCESS_ACTS: ProcessAct[] = [
     title: "Primera escucha con claridad",
     body: "Conversamos sobre tu motivo de consulta, entendemos tu contexto actual y definimos objetivos realistas desde la primera sesión.",
     phaseCaption: "Apertura y escucha",
-    targetProgress: 0.12,
+    targetProgress: 0.14,
     points: [
       "Exploramos qué te trae a consulta sin juicios ni prisas.",
       "Acordamos objetivos concretos y un ritmo viable para ti.",
       "Resolvemos dudas sobre modalidad presencial o en línea.",
     ],
+    cardTitle: "Primera sesión · 50 min",
+    chips: ["Motivo de consulta", "Objetivos claros", "Confidencialidad"],
   },
   {
     indexLabel: "02",
@@ -60,19 +71,23 @@ const PROCESS_ACTS: ProcessAct[] = [
       "Ejercicios aplicables entre sesiones según tu día a día.",
       "Revisión periódica para ajustar el plan a tus avances.",
     ],
+    cardTitle: "Trabajo entre sesiones",
+    chips: ["Regulación del estrés", "Registro sencillo", "Ajuste semanal"],
   },
   {
     indexLabel: "03",
     shortLabel: "Autonomía",
     title: "Autonomía que se sostiene",
     body: "Seguimiento flexible y prácticas concretas para aplicar en tu vida cotidiana, respetando tu ritmo y tu proceso de cierre.",
-    phaseCaption: "Equilibrio sostenido",
-    targetProgress: 0.9,
+    phaseCaption: "Autonomía sostenible",
+    targetProgress: 0.88,
     points: [
       "Espaciamos las sesiones conforme ganas seguridad y claridad.",
       "Dejamos un plan de cuidado preventivo para momentos difíciles.",
       "Puedes retomar acompañamiento cuando lo necesites.",
     ],
+    cardTitle: "Cuidado que perdura",
+    chips: ["Sesiones espaciadas", "Plan preventivo", "Cierre acompañado"],
   },
 ];
 
@@ -329,27 +344,38 @@ export function HomeExperience({
   preventiveCategories,
 }: HomeExperienceProps) {
   const rootRef = useRef<HTMLDivElement>(null);
+
+  // Services pinned showcase refs
+  const servicesTrackRef = useRef<HTMLElement>(null);
+  const servicesRailRef = useRef<HTMLSpanElement>(null);
+  const servicesBarRef = useRef<HTMLSpanElement>(null);
+  const servicesPctRef = useRef<HTMLSpanElement>(null);
+  const servicesVinesRef = useRef<PinnedStageVinesHandle | null>(null);
+  const activeServiceIdxRef = useRef(0);
+
+  // Process pinned showcase refs
   const processTrackRef = useRef<HTMLElement>(null);
-  const verticalBarRef = useRef<HTMLSpanElement>(null);
-  const horizontalBarRef = useRef<HTMLSpanElement>(null);
-  const percentLabelRef = useRef<HTMLSpanElement>(null);
-  const processProgressRef = useRef<number>(0);
+  const processRailRef = useRef<HTMLSpanElement>(null);
+  const processBarRef = useRef<HTMLSpanElement>(null);
+  const processPctRef = useRef<HTMLSpanElement>(null);
+  const processVinesRef = useRef<PinnedStageVinesHandle | null>(null);
   const activeActRef = useRef<0 | 1 | 2>(0);
 
+  const [activeServiceIdx, setActiveServiceIdx] = useState(0);
   const [activeAct, setActiveAct] = useState<0 | 1 | 2>(0);
-  const [selectedServiceIdx, setSelectedServiceIdx] = useState(0);
 
-  const showcaseServices = services.slice(0, 4);
+  const pinnedServices = services.slice(0, 4);
+  const extraServices = services.slice(4);
   const safeServiceIdx =
-    showcaseServices.length > 0
-      ? Math.min(selectedServiceIdx, showcaseServices.length - 1)
+    pinnedServices.length > 0
+      ? Math.min(activeServiceIdx, pinnedServices.length - 1)
       : 0;
-  const selectedService = showcaseServices[safeServiceIdx] ?? null;
-
-  const featuredServices = services.slice(0, 2);
-  const secondaryServices = services.slice(2);
-  const secondaryGridCols =
-    secondaryServices.length >= 3 ? "sm:grid-cols-2 lg:grid-cols-3" : "sm:grid-cols-2";
+  const activeService = pinnedServices[safeServiceIdx] ?? null;
+  const activeServicePrice = activeService
+    ? formatPriceMxn(activeService.priceMxn)
+    : null;
+  const extraGridCols =
+    extraServices.length >= 3 ? "sm:grid-cols-2 lg:grid-cols-3" : "sm:grid-cols-2";
 
   const hasWa = cleanDigits(profile.whatsappNumber).length > 0;
   const waHref = hasWa
@@ -376,47 +402,87 @@ export function HomeExperience({
     profile.bookingEnabled && hasWa ? "Escribir por WhatsApp" : "Ir a contacto";
 
   const heroBgSrc = profile.heroImageUrl || "/images/hero.svg";
-  const selectedPrice = selectedService
-    ? formatPriceMxn(selectedService.priceMxn)
-    : null;
-  const isDarkAct = activeAct === 2;
+  const actPhotos: [string, string, string] = [
+    profile.heroImageUrl || services[0]?.imageUrl || "/images/hero.svg",
+    preventiveItems[0]?.coverImageUrl ||
+      services[1]?.imageUrl ||
+      profile.heroImageUrl ||
+      "/images/hero.svg",
+    activityItems[0]?.coverImageUrl ||
+      profile.aboutImageUrl ||
+      profile.heroImageUrl ||
+      "/images/hero.svg",
+  ];
+
   const currentAct = PROCESS_ACTS[activeAct];
+  const badgeParts = [profile.professionalRole, profile.city].filter(Boolean);
+  const serviceCounter = `${String(safeServiceIdx + 1).padStart(2, "0")} / ${String(
+    pinnedServices.length,
+  ).padStart(2, "0")}`;
 
-  // Unconditional 1:1 continuous scroll progress engine for #proceso (position: sticky).
+  // Shared unconditional 1:1 scroll engine for #servicios and #proceso (runs even under reduced motion).
   useEffect(() => {
-    const track = processTrackRef.current;
-    if (!track) return;
-
     let rafId = 0;
 
     const update = () => {
       rafId = 0;
-      const rect = track.getBoundingClientRect();
-      const scrollable = Math.max(1, rect.height - window.innerHeight);
       const isDesktop = window.innerWidth >= 1024;
+      if (!isDesktop) return;
 
-      if (!isDesktop) {
-        return;
+      // 1. Pinned 4-service showcase (#servicios)
+      const servicesTrack = servicesTrackRef.current;
+      if (servicesTrack && pinnedServices.length > 0) {
+        const rect = servicesTrack.getBoundingClientRect();
+        const scrollable = Math.max(1, rect.height - window.innerHeight);
+        const p = pinnedServices.length > 1 ? clamp01(-rect.top / scrollable) : 1;
+
+        servicesTrack.style.setProperty("--p", p.toFixed(4));
+        if (servicesRailRef.current) {
+          servicesRailRef.current.style.transform = `scaleY(${Math.max(0.04, p)})`;
+        }
+        if (servicesBarRef.current) {
+          servicesBarRef.current.style.transform = `scaleX(${Math.max(0.03, p)})`;
+        }
+        if (servicesPctRef.current) {
+          servicesPctRef.current.textContent = `${Math.round(p * 100)}%`;
+        }
+        servicesVinesRef.current?.update(p);
+
+        const nextIdx = Math.min(
+          pinnedServices.length - 1,
+          Math.floor(p * pinnedServices.length),
+        );
+        if (nextIdx !== activeServiceIdxRef.current) {
+          activeServiceIdxRef.current = nextIdx;
+          setActiveServiceIdx(nextIdx);
+        }
       }
 
-      const p = clamp01(-rect.top / scrollable);
-      processProgressRef.current = p;
-      track.style.setProperty("--p", p.toFixed(4));
+      // 2. Pinned 3-act clinical process (#proceso)
+      const processTrack = processTrackRef.current;
+      if (processTrack) {
+        const rect = processTrack.getBoundingClientRect();
+        const scrollable = Math.max(1, rect.height - window.innerHeight);
+        const p = clamp01(-rect.top / scrollable);
 
-      if (verticalBarRef.current) {
-        verticalBarRef.current.style.transform = `scaleY(${Math.max(0.04, p)})`;
-      }
-      if (horizontalBarRef.current) {
-        horizontalBarRef.current.style.transform = `scaleX(${Math.max(0.03, p)})`;
-      }
-      if (percentLabelRef.current) {
-        percentLabelRef.current.textContent = `${Math.round(p * 100)}%`;
-      }
+        processTrack.style.setProperty("--p", p.toFixed(4));
+        if (processRailRef.current) {
+          processRailRef.current.style.transform = `scaleY(${Math.max(0.04, p)})`;
+        }
+        if (processBarRef.current) {
+          processBarRef.current.style.transform = `scaleX(${Math.max(0.03, p)})`;
+        }
+        if (processPctRef.current) {
+          processPctRef.current.textContent = `${Math.round(p * 100)}%`;
+        }
+        processVinesRef.current?.update(p);
 
-      const nextAct: 0 | 1 | 2 = p < 0.33 ? 0 : p < 0.66 ? 1 : 2;
-      if (nextAct !== activeActRef.current) {
-        activeActRef.current = nextAct;
-        setActiveAct(nextAct);
+        const nextAct: 0 | 1 | 2 = p < 0.33 ? 0 : p < 0.66 ? 1 : 2;
+        processTrack.dataset.act = String(nextAct);
+        if (nextAct !== activeActRef.current) {
+          activeActRef.current = nextAct;
+          setActiveAct(nextAct);
+        }
       }
     };
 
@@ -437,7 +503,7 @@ export function HomeExperience({
         window.cancelAnimationFrame(rafId);
       }
     };
-  }, []);
+  }, [pinnedServices.length]);
 
   // GSAP scroll reveals & scrubs (non-pinning).
   useEffect(() => {
@@ -451,7 +517,7 @@ export function HomeExperience({
       const heroItems = root.querySelectorAll("[data-hero-reveal]");
       if (heroItems.length > 0) {
         gsap.from(heroItems, {
-          y: 20,
+          y: 18,
           opacity: 0,
           duration: 0.78,
           ease: "power3.out",
@@ -463,11 +529,11 @@ export function HomeExperience({
       const heroWindow = root.querySelector<HTMLElement>("[data-hero-window]");
       if (heroWindow) {
         gsap.from(heroWindow, {
-          y: 26,
+          y: 22,
           scale: 0.985,
           opacity: 0,
           duration: 0.9,
-          delay: 0.14,
+          delay: 0.12,
           ease: "power3.out",
           clearProps: "transform,opacity",
         });
@@ -479,7 +545,7 @@ export function HomeExperience({
       if (openFrame) {
         gsap.fromTo(
           openFrame,
-          { scale: 0.9, borderRadius: "36px" },
+          { scale: 0.91, borderRadius: "36px" },
           {
             scale: 1,
             borderRadius: "24px",
@@ -497,7 +563,7 @@ export function HomeExperience({
       if (openPhoto && openFrame) {
         gsap.fromTo(
           openPhoto,
-          { scale: 1.14 },
+          { scale: 1.12 },
           {
             scale: 1,
             ease: "none",
@@ -560,7 +626,7 @@ export function HomeExperience({
         root.querySelectorAll<HTMLElement>("[data-reveal-card]"),
       );
       if (revealCards.length > 0) {
-        gsap.set(revealCards, { opacity: 0, y: 36, scale: 0.98 });
+        gsap.set(revealCards, { opacity: 0, y: 32, scale: 0.985 });
         ScrollTrigger.batch(revealCards, {
           start: "top 90%",
           once: true,
@@ -569,7 +635,7 @@ export function HomeExperience({
               opacity: 1,
               y: 0,
               scale: 1,
-              duration: 0.72,
+              duration: 0.7,
               ease: "power3.out",
               stagger: 0.08,
               clearProps: "transform,opacity",
@@ -577,7 +643,6 @@ export function HomeExperience({
           },
         });
 
-        // Safety sweep for any card already above the fold after refresh.
         const revealVisible = () => {
           const vh = window.innerHeight;
           const visible = revealCards.filter((el) => {
@@ -619,6 +684,32 @@ export function HomeExperience({
     };
   }, []);
 
+  const handleSelectService = (index: number) => {
+    const count = pinnedServices.length;
+    if (count === 0) return;
+    const clampedIdx = Math.max(0, Math.min(count - 1, index));
+    const track = servicesTrackRef.current;
+
+    if (track && count > 1 && window.innerWidth >= 1024) {
+      const rect = track.getBoundingClientRect();
+      const trackTop = window.scrollY + rect.top;
+      const scrollable = Math.max(1, rect.height - window.innerHeight);
+      const beatProgress = (clampedIdx + 0.35) / count;
+      const targetY = trackTop + Math.min(0.98, beatProgress) * scrollable;
+      const prefersReduced =
+        window.matchMedia &&
+        window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      window.scrollTo({
+        top: targetY,
+        behavior: prefersReduced ? "auto" : "smooth",
+      });
+      return;
+    }
+
+    activeServiceIdxRef.current = clampedIdx;
+    setActiveServiceIdx(clampedIdx);
+  };
+
   const handleSelectAct = (index: 0 | 1 | 2) => {
     const act = PROCESS_ACTS[index];
     const track = processTrackRef.current;
@@ -638,246 +729,144 @@ export function HomeExperience({
       return;
     }
 
-    processProgressRef.current = act.targetProgress;
     activeActRef.current = index;
     setActiveAct(index);
-    if (horizontalBarRef.current) {
-      horizontalBarRef.current.style.transform = `scaleX(${Math.max(
+    if (processTrackRef.current) {
+      processTrackRef.current.dataset.act = String(index);
+    }
+    if (processBarRef.current) {
+      processBarRef.current.style.transform = `scaleX(${Math.max(
         0.03,
         act.targetProgress,
       )})`;
     }
-    if (percentLabelRef.current) {
-      percentLabelRef.current.textContent = `${Math.round(act.targetProgress * 100)}%`;
+    if (processPctRef.current) {
+      processPctRef.current.textContent = `${Math.round(act.targetProgress * 100)}%`;
     }
   };
 
-  const badgeParts = [profile.professionalRole, profile.city].filter(Boolean);
-
   return (
     <div ref={rootRef}>
-      {/* 1. Full-Bleed Atmospheric Hero + Interactive Live Service Showcase */}
+      <ScrollVines />
+
+      {/* 1. Clean, Serene Sunlit Hero */}
       <section
         id="inicio"
-        className="rv-hero-atmosphere relative overflow-x-clip pb-10 pt-[5.5rem] sm:pb-12 lg:pb-12 lg:pt-[5.75rem]"
+        className="rv-hero-atmosphere relative overflow-x-clip pb-12 pt-24 sm:pb-14 lg:flex lg:min-h-[calc(100svh-1rem)] lg:items-center lg:pb-14 lg:pt-28"
       >
         <div
           aria-hidden="true"
           className="home-paper-grain pointer-events-none absolute inset-0"
         />
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-x-0 bottom-0 h-56 bg-[radial-gradient(ellipse_60%_70%_at_50%_100%,rgba(200,113,77,0.16),transparent_72%)]"
-        />
 
-        <Container className="relative z-10">
-          {/* Compact editorial header block */}
-          <div className="max-w-5xl">
-            {badgeParts.length > 0 ? (
+        <Container className={cn("relative z-10", HOME_CONTAINER_CLS)}>
+          <div className="grid items-center gap-8 lg:grid-cols-12 lg:gap-12">
+            {/* Left editorial copy */}
+            <div className="min-w-0 lg:col-span-6">
+              {badgeParts.length > 0 ? (
+                <div
+                  data-hero-reveal
+                  className="inline-flex max-w-full items-center gap-2 rounded-full border border-ink/12 bg-white/80 px-3.5 py-1.5 text-xs font-medium leading-snug text-ink-soft"
+                >
+                  <span className="whitespace-normal">{badgeParts.join(" · ")}</span>
+                </div>
+              ) : null}
+
+              <h1
+                data-hero-reveal
+                className="mt-5 font-display text-[clamp(2.45rem,4.4vw,4.15rem)] font-semibold leading-[1.03] tracking-[-0.038em] text-ink"
+              >
+                {profile.heroTitle}
+              </h1>
+
+              <p
+                data-hero-reveal
+                className="mt-5 max-w-[48ch] text-base leading-relaxed text-ink-soft sm:text-lg"
+              >
+                {profile.heroSubtitle}
+              </p>
+
               <div
                 data-hero-reveal
-                className="mb-3.5 inline-flex max-w-full items-center gap-2 rounded-2xl border border-[#f8f4ee]/15 bg-[#f8f4ee]/10 px-3.5 py-1.5 text-xs font-medium leading-snug text-[#f8f4ee]/90 sm:rounded-full sm:py-1"
+                className="mt-7 flex flex-wrap items-center gap-3"
               >
-                <span className="whitespace-normal leading-snug">{badgeParts.join(" · ")}</span>
-              </div>
-            ) : null}
-
-            <h1
-              data-hero-reveal
-              className="max-w-5xl font-display text-[clamp(2.2rem,4.1vw,3.95rem)] font-semibold leading-[1.03] tracking-[-0.038em] text-[#f8f4ee]"
-            >
-              {profile.heroTitle}
-            </h1>
-
-            <p
-              data-hero-reveal
-              className="mt-3 max-w-2xl text-base leading-relaxed text-[#f8f4ee]/78 sm:text-lg"
-            >
-              {profile.heroSubtitle}
-            </p>
-
-            <div
-              data-hero-reveal
-              className="mt-4 flex flex-wrap items-center gap-3"
-            >
-              {primaryCtaExternal ? (
-                <a
-                  href={primaryCtaHref}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="btn inline-flex min-h-11 items-center justify-center rounded-full bg-[#f8f4ee] px-6 py-3 text-sm font-semibold text-[#12201a] no-underline transition-colors duration-150 hover:bg-white"
-                >
-                  {primaryCtaLabel}
-                </a>
-              ) : (
-                <Link
-                  href={primaryCtaHref}
-                  className="btn inline-flex min-h-11 items-center justify-center rounded-full bg-[#f8f4ee] px-6 py-3 text-sm font-semibold text-[#12201a] no-underline transition-colors duration-150 hover:bg-white"
-                >
-                  {primaryCtaLabel}
-                </Link>
-              )}
-
-              <a
-                href="#servicios"
-                className="btn inline-flex min-h-11 items-center justify-center rounded-full border border-[#f8f4ee]/20 bg-[#f8f4ee]/8 px-6 py-3 text-sm font-medium text-[#f8f4ee] no-underline transition-colors duration-150 hover:bg-[#f8f4ee]/15"
-              >
-                Explorar servicios
-              </a>
-
-              {profile.hoursText ? (
-                <span className="font-mono text-xs text-[#f8f4ee]/70 tabular-nums sm:ml-2">
-                  {profile.hoursText}
-                </span>
-              ) : null}
-            </div>
-          </div>
-
-          {/* Interactive service switcher pill bar */}
-          {showcaseServices.length > 0 ? (
-            <div data-hero-reveal className="mt-5">
-              <div
-                role="tablist"
-                aria-label="Servicios destacados"
-                className="rv-no-scrollbar inline-flex max-w-full items-center gap-1 overflow-x-auto rounded-full border border-[#f8f4ee]/14 bg-[#0d1712]/55 p-1 backdrop-blur-md"
-              >
-                {showcaseServices.map((svc, idx) => {
-                  const isActive = idx === safeServiceIdx;
-                  return (
-                    <button
-                      key={svc.id}
-                      type="button"
-                      role="tab"
-                      aria-selected={isActive}
-                      onClick={() => setSelectedServiceIdx(idx)}
-                      className={cn(
-                        "shrink-0 cursor-pointer whitespace-nowrap rounded-full px-4 py-1.5 text-xs font-medium transition-colors duration-200 sm:text-sm",
-                        isActive
-                          ? "bg-[#f8f4ee] text-[#12201a] shadow-sm"
-                          : "text-[#f8f4ee]/75 hover:text-[#f8f4ee]",
-                      )}
-                    >
-                      {svc.name}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          ) : null}
-
-          {/* Elevated 3D live service showcase window */}
-          <div
-            data-hero-window
-            className="mt-3.5 overflow-hidden rounded-[28px] border border-[#f8f4ee]/15 bg-[#12201a]/70 shadow-[0_32px_80px_-24px_rgba(0,0,0,0.65)] backdrop-blur-sm"
-          >
-            <div className="grid lg:grid-cols-12">
-              {/* Left live service preview panel */}
-              <div className="flex flex-col justify-between p-6 sm:p-7 lg:col-span-5 lg:p-7">
-                {selectedService ? (
-                  <div key={selectedService.id} className="flex h-full flex-col justify-between">
-                    <div>
-                      <p className="font-mono text-xs text-[#e09270]">
-                        {selectedService.category || "Atención clínica"}
-                      </p>
-                      <h2 className="mt-1.5 font-display text-2xl font-semibold leading-tight tracking-[-0.025em] text-[#f8f4ee] sm:text-3xl">
-                        {selectedService.name}
-                      </h2>
-                      {selectedService.summary ? (
-                        <p className="mt-2.5 text-sm leading-relaxed text-[#f8f4ee]/75 sm:text-base">
-                          {selectedService.summary}
-                        </p>
-                      ) : null}
-
-                      <dl className="mt-5 flex flex-wrap items-start gap-x-7 gap-y-3 border-t border-[#f8f4ee]/12 pt-4">
-                        <div className="min-w-0">
-                          <dt className="text-xs text-[#f8f4ee]/60">Duración</dt>
-                          <dd className="mt-1 font-mono text-sm font-medium text-[#f8f4ee] tabular-nums">
-                            {selectedService.durationMin} min
-                          </dd>
-                        </div>
-                        <div className="min-w-0">
-                          <dt className="text-xs text-[#f8f4ee]/60">Modalidad</dt>
-                          <dd className="mt-1 font-mono text-xs font-medium text-[#f8f4ee] sm:text-sm">
-                            {selectedService.modalities.map(modalityLabel).join(" / ")}
-                          </dd>
-                        </div>
-                        <div className="min-w-0">
-                          <dt className="text-xs text-[#f8f4ee]/60">Inversión</dt>
-                          <dd className="mt-1 font-mono text-sm font-medium text-[#f8f4ee] tabular-nums">
-                            {selectedPrice || "Consultar"}
-                          </dd>
-                        </div>
-                      </dl>
-                    </div>
-
-                    <div className="mt-5 flex flex-wrap items-center gap-4">
-                      {profile.bookingEnabled ? (
-                        <Link
-                          href={`/agendar?servicio=${selectedService.slug}`}
-                          className="btn inline-flex min-h-10 items-center justify-center rounded-full bg-[#f8f4ee] px-5 py-2.5 text-sm font-semibold text-[#12201a] no-underline transition-colors duration-150 hover:bg-white"
-                        >
-                          Agendar esta sesión
-                        </Link>
-                      ) : (
-                        <a
-                          href={primaryCtaHref}
-                          target={primaryCtaExternal ? "_blank" : undefined}
-                          rel={primaryCtaExternal ? "noopener noreferrer" : undefined}
-                          className="btn inline-flex min-h-10 items-center justify-center rounded-full bg-[#f8f4ee] px-5 py-2.5 text-sm font-semibold text-[#12201a] no-underline transition-colors duration-150 hover:bg-white"
-                        >
-                          {primaryCtaLabel}
-                        </a>
-                      )}
-                      <Link
-                        href={`/servicios/${selectedService.slug}`}
-                        className="text-sm font-medium text-[#f8f4ee]/85 underline decoration-[#f8f4ee]/35 underline-offset-4 transition-colors duration-150 hover:text-white hover:decoration-white"
-                      >
-                        Ver detalles
-                      </Link>
-                    </div>
-                  </div>
+                {primaryCtaExternal ? (
+                  <a
+                    href={primaryCtaHref}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="btn inline-flex min-h-11 items-center justify-center rounded-full bg-sage px-6 py-3 text-sm font-semibold text-white no-underline transition-colors duration-150 hover:bg-sage-dark"
+                  >
+                    {primaryCtaLabel}
+                  </a>
                 ) : (
-                  <div className="flex h-full flex-col justify-between">
-                    <div>
-                      <p className="font-mono text-xs text-[#e09270]">
-                        Atención clínica
-                      </p>
-                      <h2 className="mt-2 font-display text-2xl font-semibold tracking-[-0.025em] text-[#f8f4ee] sm:text-3xl">
-                        Sesiones presenciales y en línea
-                      </h2>
-                      <p className="mt-3 text-sm leading-relaxed text-[#f8f4ee]/75 sm:text-base">
-                        Acompañamiento psicológico basado en evidencia, adaptado a tu ritmo y sin necesidad de crear una cuenta para agendar.
-                      </p>
-                    </div>
-                    <div className="mt-7 flex flex-wrap items-center gap-4">
-                      <a
-                        href="#servicios"
-                        className="btn inline-flex min-h-10 items-center justify-center rounded-full bg-[#f8f4ee] px-5 py-2.5 text-sm font-semibold text-[#12201a] no-underline transition-colors duration-150 hover:bg-white"
-                      >
-                        Explorar servicios
-                      </a>
-                    </div>
-                  </div>
+                  <Link
+                    href={primaryCtaHref}
+                    className="btn inline-flex min-h-11 items-center justify-center rounded-full bg-sage px-6 py-3 text-sm font-semibold text-white no-underline transition-colors duration-150 hover:bg-sage-dark"
+                  >
+                    {primaryCtaLabel}
+                  </Link>
                 )}
+
+                <a
+                  href="#servicios"
+                  className="btn inline-flex min-h-11 items-center justify-center rounded-full border border-ink/15 bg-white/80 px-6 py-3 text-sm font-medium text-ink no-underline transition-colors duration-150 hover:border-sage hover:text-sage"
+                >
+                  Explorar servicios
+                </a>
               </div>
 
-              {/* Right 3D botanical stage over warmly lit clinic backdrop */}
-              <div className="relative min-h-[280px] overflow-hidden border-t border-[#f8f4ee]/10 sm:min-h-[340px] lg:col-span-7 lg:min-h-[380px] lg:border-l lg:border-t-0">
+              <dl
+                data-hero-reveal
+                className="mt-8 grid grid-cols-1 gap-4 border-t border-ink/10 pt-5 sm:grid-cols-3"
+              >
+                <div className="min-w-0">
+                  <dt className="text-xs text-ink-soft">Horarios</dt>
+                  <dd className="mt-1 font-mono text-xs text-ink tabular-nums">
+                    {profile.hoursText || "Con cita previa"}
+                  </dd>
+                </div>
+                <div className="min-w-0">
+                  <dt className="text-xs text-ink-soft">Modalidad</dt>
+                  <dd className="mt-1 text-xs font-medium text-ink">
+                    Presencial y en línea
+                  </dd>
+                </div>
+                <div className="min-w-0">
+                  <dt className="text-xs text-ink-soft">Recursos</dt>
+                  <dd className="mt-1 text-xs font-medium">
+                    <a
+                      href="#recursos"
+                      className="text-sage hover:text-sage-dark"
+                    >
+                      Prácticas gratuitas
+                    </a>
+                  </dd>
+                </div>
+              </dl>
+            </div>
+
+            {/* Right sunlit architectural studio card */}
+            <div className="min-w-0 lg:col-span-6">
+              <div
+                data-hero-window
+                className="relative overflow-hidden rounded-[32px] border border-ink/10 bg-white/80 shadow-[0_24px_64px_-32px_rgba(28,36,32,0.16)]"
+              >
                 <img
                   src={heroBgSrc}
                   alt=""
                   aria-hidden="true"
-                  className="pointer-events-none absolute inset-0 h-full w-full object-cover object-center opacity-28"
+                  className="pointer-events-none absolute inset-0 h-full w-full object-cover object-center opacity-35"
                 />
                 <div
                   aria-hidden="true"
-                  className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_55%_45%,rgba(200,113,77,0.12)_0%,rgba(16,28,23,0.72)_68%,rgba(13,23,18,0.92)_100%)]"
+                  className="pointer-events-none absolute inset-0 bg-gradient-to-t from-sand/85 via-sand/30 to-sand/20"
                 />
                 <div className="relative z-10 h-full w-full">
                   <BotanicalStage3D
                     modelUrl="/models/hero-plant.glb"
                     variant="hero"
-                    className="h-[280px] w-full sm:h-[340px] lg:h-[380px]"
+                    className="h-[320px] w-full sm:h-[420px] lg:h-[480px]"
                   />
                 </div>
               </div>
@@ -886,38 +875,448 @@ export function HomeExperience({
         </Container>
       </section>
 
-      {/* 2. Pinned 3-Act Scroll-Driven Clinical Journey (native position: sticky) */}
+      {/* 2. Pinned 4-Service Therapy Showcase (CSS position: sticky on desktop) */}
+      <section
+        id="servicios"
+        ref={servicesTrackRef}
+        className={cn(
+          "relative scroll-mt-20 border-t border-ink/10 bg-mist/45",
+          pinnedServices.length > 1 && "lg:h-[290vh]",
+        )}
+      >
+        {pinnedServices.length === 0 ? (
+          <div className="py-16 sm:py-24">
+            <Container className={HOME_CONTAINER_CLS}>
+              <SectionTitle
+                title="Servicios y terapias"
+                description="Consulta la duración, modalidad e inversión de cada sesión antes de agendar."
+              />
+              <div className="rv-card-showcase mt-8 p-6 sm:p-8">
+                <p className="text-base font-semibold text-ink">
+                  Servicios en actualización
+                </p>
+                <p className="mt-1.5 text-sm text-ink-soft">
+                  Estamos actualizando la lista de sesiones disponibles. Escríbenos para recibir información directa.
+                </p>
+              </div>
+            </Container>
+          </div>
+        ) : (
+          <>
+            {/* Desktop sticky stage */}
+            <div
+              className={cn(
+                "hidden lg:flex lg:items-center lg:overflow-hidden",
+                pinnedServices.length > 1
+                  ? "lg:sticky lg:top-0 lg:h-screen"
+                  : "lg:py-20",
+              )}
+            >
+              <PinnedStageVines ref={servicesVinesRef} variant="services" />
+
+              <Container className={cn("relative z-10", HOME_CONTAINER_CLS)}>
+                <div className="flex items-end justify-between gap-6 border-b border-ink/10 pb-4">
+                  <div className="min-w-0">
+                    <h2 className="font-display text-3xl font-semibold leading-tight tracking-[-0.028em] text-ink xl:text-[2.45rem]">
+                      Servicios y terapias
+                    </h2>
+                    <p className="mt-1.5 text-sm text-ink-soft">
+                      Explora cada acompañamiento, su duración, modalidad e inversión.
+                    </p>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-5">
+                    <span className="font-mono text-sm font-medium text-sage tabular-nums">
+                      {serviceCounter}
+                    </span>
+                    <Link
+                      href="/servicios"
+                      className="text-sm font-medium text-sage hover:text-sage-dark"
+                    >
+                      Ver catálogo completo
+                    </Link>
+                  </div>
+                </div>
+
+                {/* Interactive service pill selector */}
+                <div className="mt-5">
+                  <div
+                    role="tablist"
+                    aria-label="Servicios destacados"
+                    className="rv-no-scrollbar inline-flex max-w-full items-center gap-1.5 overflow-x-auto rounded-full border border-ink/10 bg-white/80 p-1"
+                  >
+                    {pinnedServices.map((svc, idx) => {
+                      const isActive = idx === safeServiceIdx;
+                      return (
+                        <button
+                          key={svc.id}
+                          type="button"
+                          role="tab"
+                          aria-selected={isActive}
+                          onClick={() => handleSelectService(idx)}
+                          className={cn(
+                            "shrink-0 cursor-pointer whitespace-nowrap rounded-full px-4 py-1.5 text-sm font-medium transition-colors duration-200",
+                            isActive
+                              ? "bg-ink text-sand"
+                              : "text-ink-soft hover:text-ink",
+                          )}
+                        >
+                          {svc.name}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Main 12-col split */}
+                <div className="mt-6 grid items-center gap-8 lg:grid-cols-12 xl:gap-12">
+                  {/* Left active service preview */}
+                  <div className="relative min-w-0 pl-6 lg:col-span-5">
+                    <span
+                      aria-hidden="true"
+                      className="absolute bottom-1 left-0 top-1 block w-[2px] bg-ink/12"
+                    >
+                      <span
+                        ref={servicesRailRef}
+                        className="block h-full w-full origin-top bg-sage will-change-transform"
+                        style={{ transform: "scaleY(0.04)" }}
+                      />
+                    </span>
+
+                    {activeService ? (
+                      <div key={activeService.id} className="rv-sticky-stage">
+                        <p className="font-mono text-xs text-sage">
+                          {activeService.category || "Atención clínica"}
+                        </p>
+                        <h3 className="mt-2 font-display text-2xl font-semibold leading-snug tracking-[-0.024em] text-ink xl:text-3xl">
+                          {activeService.name}
+                        </h3>
+                        {activeService.summary ? (
+                          <p className="mt-3 text-base leading-relaxed text-ink-soft">
+                            {activeService.summary}
+                          </p>
+                        ) : null}
+
+                        <dl className="mt-6 flex flex-wrap items-start gap-x-7 gap-y-3 border-t border-ink/10 pt-5">
+                          <div className="min-w-0">
+                            <dt className="text-xs text-ink-soft">Duración</dt>
+                            <dd className="mt-1 font-mono text-sm font-medium text-ink tabular-nums">
+                              {activeService.durationMin} min
+                            </dd>
+                          </div>
+                          <div className="min-w-0">
+                            <dt className="text-xs text-ink-soft">Modalidad</dt>
+                            <dd className="mt-1 text-sm font-medium text-ink">
+                              {activeService.modalities.map(modalityLabel).join(" / ")}
+                            </dd>
+                          </div>
+                          <div className="min-w-0">
+                            <dt className="text-xs text-ink-soft">Inversión</dt>
+                            <dd className="mt-1 font-mono text-sm font-medium text-ink tabular-nums">
+                              {activeServicePrice || "Consultar"}
+                            </dd>
+                          </div>
+                        </dl>
+
+                        <div className="mt-7 flex flex-wrap items-center gap-4">
+                          {profile.bookingEnabled ? (
+                            <Link
+                              href={`/agendar?servicio=${activeService.slug}`}
+                              className="btn inline-flex min-h-11 items-center justify-center rounded-full bg-sage px-6 py-2.5 text-sm font-semibold text-white no-underline transition-colors duration-150 hover:bg-sage-dark"
+                            >
+                              Agendar esta sesión
+                            </Link>
+                          ) : (
+                            <a
+                              href={primaryCtaHref}
+                              target={primaryCtaExternal ? "_blank" : undefined}
+                              rel={primaryCtaExternal ? "noopener noreferrer" : undefined}
+                              className="btn inline-flex min-h-11 items-center justify-center rounded-full bg-sage px-6 py-2.5 text-sm font-semibold text-white no-underline transition-colors duration-150 hover:bg-sage-dark"
+                            >
+                              {primaryCtaLabel}
+                            </a>
+                          )}
+                          <Link
+                            href={`/servicios/${activeService.slug}`}
+                            className="text-sm font-medium text-sage underline decoration-sage/40 underline-offset-4 hover:text-sage-dark hover:decoration-sage"
+                          >
+                            Ver detalles
+                          </Link>
+                        </div>
+                      </div>
+                    ) : null}
+                  </div>
+
+                  {/* Right crossfade photography frame */}
+                  <div className="min-w-0 lg:col-span-7">
+                    <div className="overflow-hidden rounded-[28px] border border-ink/10 bg-white shadow-[0_22px_56px_-28px_rgba(28,36,32,0.16)]">
+                      <div className="relative aspect-[16/10] w-full overflow-hidden bg-mist">
+                        {pinnedServices.map((svc, idx) => {
+                          const isActive = idx === safeServiceIdx;
+                          return (
+                            <div
+                              key={svc.id}
+                              aria-hidden={!isActive}
+                              className={cn(
+                                "absolute inset-0 transition-all duration-700 ease-out",
+                                isActive
+                                  ? "scale-100 opacity-100"
+                                  : "pointer-events-none scale-[1.05] opacity-0",
+                              )}
+                            >
+                              {svc.imageUrl ? (
+                                <img
+                                  src={svc.imageUrl}
+                                  alt={svc.name}
+                                  className="h-full w-full object-cover"
+                                />
+                              ) : (
+                                <div className="flex h-full w-full items-center justify-center bg-mist text-sage">
+                                  <Icon name="leaf" className="h-12 w-12 opacity-45" />
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+
+                      <div className="border-t border-ink/10 bg-white/95 px-6 py-4">
+                        <div className="flex flex-wrap items-center justify-between gap-4 text-xs">
+                          <span className="font-medium text-ink">
+                            {activeService?.name}
+                          </span>
+                          <div className="flex items-center gap-4 font-mono text-ink-soft tabular-nums">
+                            {activeService ? (
+                              <span>
+                                {activeServicePrice
+                                  ? `${activeService.durationMin} min · ${activeServicePrice}`
+                                  : `${activeService.durationMin} min`}
+                              </span>
+                            ) : null}
+                            <span ref={servicesPctRef} className="text-sage">
+                              {Math.round(
+                                ((safeServiceIdx + 1) / pinnedServices.length) * 100,
+                              )}
+                              %
+                            </span>
+                          </div>
+                        </div>
+                        <div className="mt-2.5 h-[2px] w-full overflow-hidden rounded-full bg-ink/12">
+                          <span
+                            ref={servicesBarRef}
+                            className="block h-full w-full origin-left bg-sage will-change-transform"
+                            style={{ transform: "scaleX(0.03)" }}
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </Container>
+            </div>
+
+            {/* Mobile / Tablet fallback stacked showcase cards (all services) */}
+            <div className="py-14 sm:py-16 lg:hidden">
+              <Container className={HOME_CONTAINER_CLS}>
+                <div className="flex flex-wrap items-end justify-between gap-4">
+                  <SectionTitle
+                    title="Servicios y terapias"
+                    description="Consulta la duración, modalidad e inversión de cada sesión antes de agendar."
+                  />
+                  <Link
+                    href="/servicios"
+                    className="text-sm font-medium text-sage hover:text-sage-dark"
+                  >
+                    Ver catálogo completo
+                  </Link>
+                </div>
+
+                <div className="mt-8 grid gap-6 sm:grid-cols-2">
+                  {services.map((svc) => {
+                    const price = formatPriceMxn(svc.priceMxn);
+                    return (
+                      <article
+                        key={svc.id}
+                        data-reveal-card
+                        className="rv-card-showcase group flex h-full flex-col overflow-hidden"
+                      >
+                        <div className="p-3 pb-0">
+                          <div className="relative aspect-[16/10] overflow-hidden rounded-[20px] bg-mist">
+                            {svc.imageUrl ? (
+                              <img
+                                src={svc.imageUrl}
+                                alt={svc.name}
+                                className="h-full w-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.04]"
+                              />
+                            ) : (
+                              <div className="flex h-full w-full items-center justify-center bg-mist text-sage">
+                                <Icon name="leaf" className="h-7 w-7 opacity-60" />
+                              </div>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="flex flex-1 flex-col p-6">
+                          <p className="font-mono text-xs text-sage">
+                            {svc.category || "Servicios"}
+                          </p>
+                          <h3 className="mt-1.5 font-display text-xl font-semibold leading-snug tracking-[-0.018em] text-ink">
+                            <Link
+                              href={`/servicios/${svc.slug}`}
+                              className="no-underline hover:text-sage"
+                            >
+                              {svc.name}
+                            </Link>
+                          </h3>
+                          {svc.summary ? (
+                            <p className="mt-2.5 text-sm leading-relaxed text-ink-soft">
+                              {svc.summary}
+                            </p>
+                          ) : null}
+
+                          <div className="mt-auto pt-6">
+                            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-ink/10 pt-4 text-xs text-ink-soft">
+                              <span className="font-mono tabular-nums">
+                                {svc.durationMin} min ·{" "}
+                                {svc.modalities.map(modalityLabel).join(" / ")}
+                              </span>
+                              {price ? (
+                                <span className="font-mono font-medium text-ink tabular-nums">
+                                  {price}
+                                </span>
+                              ) : null}
+                            </div>
+                            <div className="mt-4 flex flex-wrap items-center gap-4 text-sm font-medium">
+                              {profile.bookingEnabled ? (
+                                <Link
+                                  href={`/agendar?servicio=${svc.slug}`}
+                                  className="btn inline-flex min-h-10 items-center justify-center rounded-full bg-sage px-4 py-2 text-sm font-semibold text-white no-underline transition-colors duration-150 hover:bg-sage-dark"
+                                >
+                                  Agendar
+                                </Link>
+                              ) : null}
+                              <Link
+                                href={`/servicios/${svc.slug}`}
+                                className="text-sage underline decoration-sage/40 underline-offset-4 hover:text-sage-dark hover:decoration-sage"
+                              >
+                                Ver detalles
+                              </Link>
+                            </div>
+                          </div>
+                        </div>
+                      </article>
+                    );
+                  })}
+                </div>
+              </Container>
+            </div>
+          </>
+        )}
+      </section>
+
+      {/* Extra services bento grid on desktop when there are more than 4 services */}
+      {extraServices.length > 0 ? (
+        <div className="hidden bg-mist/45 py-14 lg:block">
+          <Container className={HOME_CONTAINER_CLS}>
+            <div className={cn("grid gap-6", extraGridCols)}>
+              {extraServices.map((svc) => {
+                const price = formatPriceMxn(svc.priceMxn);
+                return (
+                  <article
+                    key={svc.id}
+                    data-reveal-card
+                    className="rv-card-showcase group flex h-full flex-col overflow-hidden"
+                  >
+                    <div className="p-3 pb-0">
+                      <div className="aspect-[16/10] overflow-hidden rounded-[20px] bg-mist">
+                        {svc.imageUrl ? (
+                          <img
+                            src={svc.imageUrl}
+                            alt={svc.name}
+                            className="h-full w-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.04]"
+                          />
+                        ) : (
+                          <div className="flex h-full w-full items-center justify-center bg-mist text-sage">
+                            <Icon name="leaf" className="h-7 w-7 opacity-60" />
+                          </div>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="flex flex-1 flex-col p-6">
+                      <p className="font-mono text-xs text-sage">
+                        {svc.category || "Servicios"}
+                      </p>
+                      <h3 className="mt-1.5 font-display text-xl font-semibold leading-snug tracking-[-0.018em] text-ink">
+                        <Link
+                          href={`/servicios/${svc.slug}`}
+                          className="no-underline hover:text-sage"
+                        >
+                          {svc.name}
+                        </Link>
+                      </h3>
+                      {svc.summary ? (
+                        <p className="mt-2.5 text-sm leading-relaxed text-ink-soft">
+                          {svc.summary}
+                        </p>
+                      ) : null}
+
+                      <div className="mt-auto pt-6">
+                        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-ink/10 pt-4 text-xs text-ink-soft">
+                          <span className="font-mono tabular-nums">
+                            {svc.durationMin} min ·{" "}
+                            {svc.modalities.map(modalityLabel).join(" / ")}
+                          </span>
+                          {price ? (
+                            <span className="font-mono font-medium text-ink tabular-nums">
+                              {price}
+                            </span>
+                          ) : null}
+                        </div>
+                        <div className="mt-4 flex flex-wrap items-center gap-4 text-sm font-medium">
+                          {profile.bookingEnabled ? (
+                            <Link
+                              href={`/agendar?servicio=${svc.slug}`}
+                              className="btn inline-flex min-h-10 items-center justify-center rounded-full bg-sage px-4 py-2 text-sm font-semibold text-white no-underline transition-colors duration-150 hover:bg-sage-dark"
+                            >
+                              Agendar
+                            </Link>
+                          ) : null}
+                          <Link
+                            href={`/servicios/${svc.slug}`}
+                            className="text-sage underline decoration-sage/40 underline-offset-4 hover:text-sage-dark hover:decoration-sage"
+                          >
+                            Ver detalles
+                          </Link>
+                        </div>
+                      </div>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          </Container>
+        </div>
+      ) : null}
+
+      {/* 3. Pinned 3-Act Clinical Process (CSS position: sticky, theme-matched real clinical photography) */}
       <section
         id="proceso"
         ref={processTrackRef}
         data-act={activeAct}
-        className="rv-process-ground relative h-auto scroll-mt-20 lg:h-[290vh]"
+        className="rv-process-ground relative h-auto scroll-mt-20 border-t border-ink/10 lg:h-[235vh]"
       >
         <div className="py-16 sm:py-20 lg:sticky lg:top-0 lg:flex lg:h-screen lg:items-center lg:overflow-hidden lg:py-0">
-          <Container>
+          <PinnedStageVines ref={processVinesRef} variant="process" />
+
+          <Container className={cn("relative z-10", HOME_CONTAINER_CLS)}>
             <div className="grid items-center gap-8 lg:grid-cols-12 lg:gap-12">
               {/* Left narrative column */}
               <div className="min-w-0 lg:col-span-5">
-                <div
-                  className={cn(
-                    "flex items-baseline justify-between gap-4 border-b pb-4 transition-colors duration-500",
-                    isDarkAct ? "border-[#f6f1e9]/15" : "border-ink/12",
-                  )}
-                >
-                  <h2
-                    className={cn(
-                      "font-display text-3xl font-semibold leading-tight tracking-[-0.028em] transition-colors duration-500 sm:text-4xl",
-                      isDarkAct ? "text-[#f6f1e9]" : "text-ink",
-                    )}
-                  >
+                <div className="flex items-baseline justify-between gap-4 border-b border-ink/12 pb-4">
+                  <h2 className="font-display text-3xl font-semibold leading-tight tracking-[-0.028em] text-ink sm:text-4xl">
                     Cómo trabajamos
                   </h2>
-                  <span
-                    className={cn(
-                      "shrink-0 font-mono text-sm font-medium tabular-nums transition-colors duration-500",
-                      isDarkAct ? "text-[#e09270]" : "text-sage",
-                    )}
-                  >
+                  <span className="shrink-0 font-mono text-sm font-medium text-sage tabular-nums">
                     {currentAct.indexLabel} / 03
                   </span>
                 </div>
@@ -936,12 +1335,8 @@ export function HomeExperience({
                         className={cn(
                           "cursor-pointer rounded-full border px-3.5 py-1.5 font-mono text-xs font-medium tabular-nums transition-colors duration-300",
                           isActive
-                            ? isDarkAct
-                              ? "border-[#e09270] bg-[#e09270] text-[#12201a]"
-                              : "border-ink bg-ink text-sand"
-                            : isDarkAct
-                              ? "border-[#f6f1e9]/18 bg-transparent text-[#f6f1e9]/75 hover:border-[#f6f1e9]/40 hover:text-[#f6f1e9]"
-                              : "border-ink/12 bg-transparent text-ink-soft hover:border-ink/35 hover:text-ink",
+                            ? "border-ink bg-ink text-sand"
+                            : "border-ink/12 bg-white/80 text-ink-soft hover:border-ink/35 hover:text-ink",
                         )}
                       >
                         {act.indexLabel} {act.shortLabel}
@@ -954,41 +1349,23 @@ export function HomeExperience({
                 <div className="relative mt-7 hidden lg:block lg:pl-7">
                   <span
                     aria-hidden="true"
-                    className={cn(
-                      "absolute bottom-1 left-0 top-1 block w-[2px] transition-colors duration-500",
-                      isDarkAct ? "bg-[#f6f1e9]/15" : "bg-ink/12",
-                    )}
+                    className="absolute bottom-1 left-0 top-1 block w-[2px] bg-ink/12"
                   >
                     <span
-                      ref={verticalBarRef}
-                      className="block h-full w-full origin-top bg-[#e09270] will-change-transform"
+                      ref={processRailRef}
+                      className="block h-full w-full origin-top bg-terracotta will-change-transform"
                       style={{ transform: "scaleY(0.04)" }}
                     />
                   </span>
 
                   <div key={currentAct.indexLabel} className="rv-sticky-stage">
-                    <p
-                      className={cn(
-                        "font-mono text-xs tabular-nums transition-colors duration-500",
-                        isDarkAct ? "text-[#e09270]" : "text-sage",
-                      )}
-                    >
+                    <p className="font-mono text-xs text-sage tabular-nums">
                       Paso {currentAct.indexLabel} · {currentAct.phaseCaption}
                     </p>
-                    <h3
-                      className={cn(
-                        "mt-2 font-display text-3xl font-semibold leading-snug tracking-[-0.025em] transition-colors duration-500",
-                        isDarkAct ? "text-[#f6f1e9]" : "text-ink",
-                      )}
-                    >
+                    <h3 className="mt-2 font-display text-3xl font-semibold leading-snug tracking-[-0.025em] text-ink">
                       {currentAct.title}
                     </h3>
-                    <p
-                      className={cn(
-                        "mt-3.5 text-base leading-relaxed transition-colors duration-500",
-                        isDarkAct ? "text-[#f6f1e9]/78" : "text-ink-soft",
-                      )}
-                    >
+                    <p className="mt-3.5 text-base leading-relaxed text-ink-soft">
                       {currentAct.body}
                     </p>
 
@@ -996,17 +1373,11 @@ export function HomeExperience({
                       {currentAct.points.map((point, pointIdx) => (
                         <li
                           key={pointIdx}
-                          className={cn(
-                            "flex items-start gap-3 text-sm leading-relaxed transition-colors duration-500",
-                            isDarkAct ? "text-[#f6f1e9]/88" : "text-ink",
-                          )}
+                          className="flex items-start gap-3 text-sm leading-relaxed text-ink"
                         >
                           <span
                             aria-hidden="true"
-                            className={cn(
-                              "mt-2 h-1.5 w-1.5 shrink-0 rounded-full",
-                              isDarkAct ? "bg-[#e09270]" : "bg-sage",
-                            )}
+                            className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-sage"
                           />
                           <span>{point}</span>
                         </li>
@@ -1020,14 +1391,14 @@ export function HomeExperience({
                             href={primaryCtaHref}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="btn inline-flex min-h-11 items-center justify-center rounded-full bg-[#f6f1e9] px-6 py-3 text-sm font-semibold text-[#13221c] no-underline transition-colors duration-150 hover:bg-white"
+                            className="btn inline-flex min-h-11 items-center justify-center rounded-full bg-sage px-6 py-3 text-sm font-semibold text-white no-underline transition-colors duration-150 hover:bg-sage-dark"
                           >
                             Agendar primera sesión
                           </a>
                         ) : (
                           <Link
                             href={primaryCtaHref}
-                            className="btn inline-flex min-h-11 items-center justify-center rounded-full bg-[#f6f1e9] px-6 py-3 text-sm font-semibold text-[#13221c] no-underline transition-colors duration-150 hover:bg-white"
+                            className="btn inline-flex min-h-11 items-center justify-center rounded-full bg-sage px-6 py-3 text-sm font-semibold text-white no-underline transition-colors duration-150 hover:bg-sage-dark"
                           >
                             Agendar primera sesión
                           </Link>
@@ -1037,131 +1408,154 @@ export function HomeExperience({
                   </div>
                 </div>
 
-                {/* Mobile stacked acts (no pinning) */}
-                <ol
-                  className={cn(
-                    "mt-7 divide-y lg:hidden",
-                    isDarkAct ? "divide-[#f6f1e9]/15" : "divide-ink/12",
-                  )}
-                >
+                {/* Mobile stacked acts with inline real clinical photos */}
+                <div className="mt-7 space-y-6 lg:hidden">
                   {PROCESS_ACTS.map((act, idx) => {
                     const actIndex = idx as 0 | 1 | 2;
-                    const isActive = activeAct === actIndex;
                     return (
-                      <li key={act.indexLabel} className="py-5 first:pt-2 last:pb-0">
-                        <button
-                          type="button"
-                          onClick={() => handleSelectAct(actIndex)}
-                          className="w-full cursor-pointer text-left"
-                        >
-                          <div className="flex items-baseline gap-3">
-                            <span
-                              className={cn(
-                                "font-mono text-xs font-medium tabular-nums",
-                                isActive
-                                  ? "text-[#e09270]"
-                                  : isDarkAct
-                                    ? "text-[#f6f1e9]/60"
-                                    : "text-ink-soft",
-                              )}
-                            >
-                              {act.indexLabel}
-                            </span>
-                            <h3
-                              className={cn(
-                                "font-display text-xl font-semibold leading-snug",
-                                isDarkAct ? "text-[#f6f1e9]" : "text-ink",
-                              )}
-                            >
-                              {act.title}
-                            </h3>
+                      <article
+                        key={act.indexLabel}
+                        className="rv-card-showcase overflow-hidden"
+                      >
+                        <div className="p-3 pb-0">
+                          <div className="relative aspect-[16/10] w-full overflow-hidden rounded-[20px] bg-mist">
+                            <img
+                              src={actPhotos[actIndex]}
+                              alt={act.phaseCaption}
+                              className="h-full w-full object-cover"
+                            />
                           </div>
-                          <p
-                            className={cn(
-                              "mt-2 pl-7 text-sm leading-relaxed",
-                              isDarkAct ? "text-[#f6f1e9]/75" : "text-ink-soft",
-                            )}
-                          >
+                        </div>
+                        <div className="p-5 sm:p-6">
+                          <p className="font-mono text-xs text-sage tabular-nums">
+                            {act.indexLabel} · {act.phaseCaption}
+                          </p>
+                          <h3 className="mt-1.5 font-display text-xl font-semibold leading-snug text-ink">
+                            {act.title}
+                          </h3>
+                          <p className="mt-2 text-sm leading-relaxed text-ink-soft">
                             {act.body}
                           </p>
-                          <ul className="mt-3 space-y-1.5 pl-7">
+                          <ul className="mt-4 space-y-2">
                             {act.points.map((pt, ptIdx) => (
                               <li
                                 key={ptIdx}
-                                className={cn(
-                                  "flex items-start gap-2 text-xs leading-relaxed",
-                                  isDarkAct ? "text-[#f6f1e9]/80" : "text-ink-soft",
-                                )}
+                                className="flex items-start gap-2.5 text-xs leading-relaxed text-ink"
                               >
                                 <span
                                   aria-hidden="true"
-                                  className={cn(
-                                    "mt-1.5 h-1 w-1 shrink-0 rounded-full",
-                                    isDarkAct ? "bg-[#e09270]" : "bg-sage",
-                                  )}
+                                  className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-sage"
                                 />
                                 <span>{pt}</span>
                               </li>
                             ))}
                           </ul>
-                        </button>
-                      </li>
+                          <div className="mt-4 border-t border-ink/10 pt-4">
+                            <p className="text-xs font-semibold text-ink">
+                              {act.cardTitle}
+                            </p>
+                            <div className="mt-2 flex flex-wrap gap-1.5">
+                              {act.chips.map((chip) => (
+                                <span
+                                  key={chip}
+                                  className="rounded-full bg-mist px-2.5 py-1 text-xs font-medium text-ink"
+                                >
+                                  {chip}
+                                </span>
+                              ))}
+                            </div>
+                          </div>
+                          {actIndex === 2 ? (
+                            <div className="mt-5">
+                              {primaryCtaExternal ? (
+                                <a
+                                  href={primaryCtaHref}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="btn inline-flex min-h-11 items-center justify-center rounded-full bg-sage px-5 py-2.5 text-sm font-semibold text-white no-underline transition-colors duration-150 hover:bg-sage-dark"
+                                >
+                                  Agendar primera sesión
+                                </a>
+                              ) : (
+                                <Link
+                                  href={primaryCtaHref}
+                                  className="btn inline-flex min-h-11 items-center justify-center rounded-full bg-sage px-5 py-2.5 text-sm font-semibold text-white no-underline transition-colors duration-150 hover:bg-sage-dark"
+                                >
+                                  Agendar primera sesión
+                                </Link>
+                              )}
+                            </div>
+                          ) : null}
+                        </div>
+                      </article>
                     );
                   })}
-                </ol>
+                </div>
               </div>
 
-              {/* Right 3D ceramic vessel gallery niche */}
-              <div className="min-w-0 lg:col-span-7">
-                <div
-                  className={cn(
-                    "overflow-hidden rounded-[28px] border transition-[background-color,border-color] duration-500",
-                    isDarkAct
-                      ? "border-[#f6f1e9]/15 bg-[#0d1914]/75"
-                      : "home-niche border-ink/10",
-                  )}
-                >
-                  <BotanicalStage3D
-                    modelUrl="/models/process-ceramic.glb"
-                    variant="process"
-                    progressRef={processProgressRef}
-                    className="h-[310px] w-full sm:h-[390px] lg:h-[490px]"
-                  />
+              {/* Right Theme-Matched Clinical Story Frame (Desktop) */}
+              <div className="hidden min-w-0 lg:col-span-7 lg:block">
+                <div className="overflow-hidden rounded-[28px] border border-ink/10 bg-white shadow-[0_22px_56px_-28px_rgba(28,36,32,0.16)]">
+                  <div className="relative aspect-[16/10] w-full overflow-hidden bg-mist">
+                    {PROCESS_ACTS.map((act, idx) => {
+                      const actIndex = idx as 0 | 1 | 2;
+                      const isActive = activeAct === actIndex;
+                      return (
+                        <div
+                          key={act.indexLabel}
+                          aria-hidden={!isActive}
+                          className={cn(
+                            "absolute inset-0 transition-all duration-700 ease-out",
+                            isActive
+                              ? "scale-100 opacity-100"
+                              : "pointer-events-none scale-[1.05] opacity-0",
+                          )}
+                        >
+                          <img
+                            src={actPhotos[actIndex]}
+                            alt={act.phaseCaption}
+                            className="h-full w-full object-cover"
+                          />
+                          <div
+                            aria-hidden="true"
+                            className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#1c2420]/35 via-transparent to-transparent"
+                          />
+                          <div className="absolute bottom-4 left-4 right-4 max-w-md rounded-2xl border border-ink/10 bg-sand p-4 shadow-md sm:bottom-5 sm:left-5 sm:right-auto">
+                            <p className="font-mono text-xs text-sage">
+                              {act.indexLabel} · {act.cardTitle}
+                            </p>
+                            <div className="mt-2.5 flex flex-wrap gap-1.5">
+                              {act.chips.map((chip) => (
+                                <span
+                                  key={chip}
+                                  className="rounded-full border border-ink/10 bg-white px-2.5 py-1 text-xs font-medium text-ink"
+                                >
+                                  {chip}
+                                </span>
+                              ))}
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
 
-                  <div
-                    className={cn(
-                      "border-t px-6 py-4 transition-colors duration-500",
-                      isDarkAct ? "border-[#f6f1e9]/15" : "border-ink/10",
-                    )}
-                  >
+                  <div className="border-t border-ink/10 bg-white/95 px-6 py-4">
                     <div className="flex items-center justify-between gap-4 text-xs">
-                      <span
-                        className={cn(
-                          "font-medium transition-colors duration-500",
-                          isDarkAct ? "text-[#f6f1e9]" : "text-ink",
-                        )}
-                      >
+                      <span className="font-medium text-ink">
                         {currentAct.phaseCaption}
                       </span>
                       <span
-                        ref={percentLabelRef}
-                        className={cn(
-                          "font-mono tabular-nums transition-colors duration-500",
-                          isDarkAct ? "text-[#e09270]" : "text-ink-soft",
-                        )}
+                        ref={processPctRef}
+                        className="font-mono text-sage tabular-nums"
                       >
                         {Math.round(currentAct.targetProgress * 100)}%
                       </span>
                     </div>
-                    <div
-                      className={cn(
-                        "mt-2.5 h-[2px] w-full overflow-hidden rounded-full",
-                        isDarkAct ? "bg-[#f6f1e9]/15" : "bg-ink/12",
-                      )}
-                    >
+                    <div className="mt-2.5 h-[2px] w-full overflow-hidden rounded-full bg-ink/12">
                       <span
-                        ref={horizontalBarRef}
-                        className="block h-full w-full origin-left bg-[#e09270] will-change-transform"
+                        ref={processBarRef}
+                        className="block h-full w-full origin-left bg-terracotta will-change-transform"
                         style={{ transform: "scaleX(0.03)" }}
                       />
                     </div>
@@ -1173,9 +1567,9 @@ export function HomeExperience({
         </div>
       </section>
 
-      {/* 3. Scrubbed Inset-to-Wide Clinic Space Reveal */}
-      <section id="espacio" className="scroll-mt-20 bg-sand py-14 sm:py-20">
-        <Container>
+      {/* 4. Scrubbed Inset-to-Wide Clinic Space Reveal */}
+      <section id="espacio" className="scroll-mt-20 border-t border-ink/10 bg-sand py-14 sm:py-20">
+        <Container className={HOME_CONTAINER_CLS}>
           <figure className="m-0">
             <div
               data-open-frame
@@ -1208,242 +1602,12 @@ export function HomeExperience({
         </Container>
       </section>
 
-      {/* 4. Alternating Showcase & Bento Grid for Services */}
-      <section
-        id="servicios"
-        className="scroll-mt-20 border-t border-ink/10 bg-mist/50 py-16 sm:py-24"
-      >
-        <Container>
-          <div className="flex flex-wrap items-end justify-between gap-4">
-            <SectionTitle
-              title="Servicios y terapias"
-              description="Consulta la duración, modalidad e inversión de cada sesión antes de agendar."
-            />
-            {services.length > 0 ? (
-              <Link
-                href="/servicios"
-                className="text-sm font-medium text-sage hover:text-sage-dark"
-              >
-                Ver catálogo completo
-              </Link>
-            ) : null}
-          </div>
-
-          {services.length === 0 ? (
-            <div className="rv-card-showcase mt-8 p-6 sm:p-8">
-              <p className="text-base font-semibold text-ink">
-                Servicios en actualización
-              </p>
-              <p className="mt-1.5 text-sm text-ink-soft">
-                Estamos actualizando la lista de sesiones disponibles. Escríbenos para recibir información directa.
-              </p>
-            </div>
-          ) : (
-            <div className="mt-10 space-y-6">
-              {/* First 2 services: large alternating split showcase cards */}
-              {featuredServices.map((svc, idx) => {
-                const price = formatPriceMxn(svc.priceMxn);
-                const reverse = idx === 1;
-                const badgeText = price
-                  ? `${svc.durationMin} min · ${price}`
-                  : `${svc.durationMin} min`;
-
-                return (
-                  <article
-                    key={svc.id}
-                    data-reveal-card
-                    className="rv-card-showcase group grid overflow-hidden lg:grid-cols-12"
-                  >
-                    <div
-                      className={cn(
-                        "p-3",
-                        reverse ? "lg:order-2 lg:col-span-7" : "lg:col-span-7",
-                      )}
-                    >
-                      <div className="relative aspect-[16/10] w-full overflow-hidden rounded-[20px] bg-mist lg:aspect-auto lg:h-full lg:min-h-[340px]">
-                        {svc.imageUrl ? (
-                          <img
-                            src={svc.imageUrl}
-                            alt={svc.name}
-                            className="h-full w-full object-cover transition-transform duration-600 ease-out group-hover:scale-[1.04]"
-                          />
-                        ) : (
-                          <div className="flex h-full w-full items-center justify-center bg-mist text-sage">
-                            <Icon name="leaf" className="h-9 w-9 opacity-60" />
-                          </div>
-                        )}
-                        <span className="absolute bottom-3.5 left-3.5 rounded-full bg-[#12201a]/90 px-3.5 py-1.5 font-mono text-xs font-medium text-[#f8f4ee] tabular-nums">
-                          {badgeText}
-                        </span>
-                      </div>
-                    </div>
-
-                    <div
-                      className={cn(
-                        "flex flex-col justify-center p-6 sm:p-8 lg:p-10",
-                        reverse ? "lg:order-1 lg:col-span-5" : "lg:col-span-5",
-                      )}
-                    >
-                      <div>
-                        <p className="font-mono text-xs text-sage">
-                          {svc.category || "Servicios"}
-                        </p>
-                        <h3 className="mt-2 font-display text-2xl font-semibold leading-snug tracking-[-0.025em] text-ink sm:text-3xl">
-                          <Link
-                            href={`/servicios/${svc.slug}`}
-                            className="no-underline hover:text-sage"
-                          >
-                            {svc.name}
-                          </Link>
-                        </h3>
-                        {svc.summary ? (
-                          <p className="mt-3.5 text-sm leading-relaxed text-ink-soft sm:text-base">
-                            {svc.summary}
-                          </p>
-                        ) : null}
-                      </div>
-
-                      <div className="mt-6 border-t border-ink/10 pt-5">
-                        <dl className="flex flex-wrap items-start gap-x-6 gap-y-3">
-                          <div className="min-w-0">
-                            <dt className="text-[11px] font-medium text-ink-soft">
-                              Duración
-                            </dt>
-                            <dd className="mt-0.5 font-mono text-xs font-medium text-ink tabular-nums">
-                              {svc.durationMin} min
-                            </dd>
-                          </div>
-                          <div className="min-w-0">
-                            <dt className="text-[11px] font-medium text-ink-soft">
-                              Modalidad
-                            </dt>
-                            <dd className="mt-0.5 font-mono text-xs font-medium text-ink">
-                              {svc.modalities.map(modalityLabel).join(" / ")}
-                            </dd>
-                          </div>
-                          {price ? (
-                            <div className="min-w-0">
-                              <dt className="text-[11px] font-medium text-ink-soft">
-                                Inversión
-                              </dt>
-                              <dd className="mt-0.5 font-mono text-xs font-medium text-ink tabular-nums">
-                                {price}
-                              </dd>
-                            </div>
-                          ) : null}
-                        </dl>
-
-                        <div className="mt-5 flex flex-wrap items-center gap-4 text-sm font-medium">
-                          {profile.bookingEnabled ? (
-                            <Link
-                              href={`/agendar?servicio=${svc.slug}`}
-                              className="btn inline-flex min-h-11 items-center justify-center rounded-full bg-sage px-5 py-2.5 text-sm font-semibold text-white no-underline transition-colors duration-150 hover:bg-sage-dark"
-                            >
-                              Agendar
-                            </Link>
-                          ) : null}
-                          <Link
-                            href={`/servicios/${svc.slug}`}
-                            className="text-sage underline decoration-sage/40 underline-offset-4 hover:text-sage-dark hover:decoration-sage"
-                          >
-                            Ver detalles
-                          </Link>
-                        </div>
-                      </div>
-                    </div>
-                  </article>
-                );
-              })}
-
-              {/* Remaining services: balanced bento grid */}
-              {secondaryServices.length > 0 ? (
-                <div className={cn("grid gap-6", secondaryGridCols)}>
-                  {secondaryServices.map((svc) => {
-                    const price = formatPriceMxn(svc.priceMxn);
-                    return (
-                      <article
-                        key={svc.id}
-                        data-reveal-card
-                        className="rv-card-showcase group flex h-full flex-col overflow-hidden"
-                      >
-                        <div className="p-3 pb-0">
-                          <div className="aspect-[16/10] overflow-hidden rounded-[20px] bg-mist">
-                            {svc.imageUrl ? (
-                              <img
-                                src={svc.imageUrl}
-                                alt={svc.name}
-                                className="h-full w-full object-cover transition-transform duration-600 ease-out group-hover:scale-[1.04]"
-                              />
-                            ) : (
-                              <div className="flex h-full w-full items-center justify-center bg-mist text-sage">
-                                <Icon name="leaf" className="h-7 w-7 opacity-60" />
-                              </div>
-                            )}
-                          </div>
-                        </div>
-
-                        <div className="flex flex-1 flex-col p-6">
-                          <p className="font-mono text-xs text-sage">
-                            {svc.category || "Servicios"}
-                          </p>
-                          <h3 className="mt-1.5 font-display text-xl font-semibold leading-snug tracking-[-0.018em] text-ink">
-                            <Link
-                              href={`/servicios/${svc.slug}`}
-                              className="no-underline hover:text-sage"
-                            >
-                              {svc.name}
-                            </Link>
-                          </h3>
-                          {svc.summary ? (
-                            <p className="mt-2.5 text-sm leading-relaxed text-ink-soft">
-                              {svc.summary}
-                            </p>
-                          ) : null}
-
-                          <div className="mt-auto pt-6">
-                            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-ink/10 pt-4 font-mono text-xs text-ink-soft tabular-nums">
-                              <span>
-                                {svc.durationMin} min ·{" "}
-                                {svc.modalities.map(modalityLabel).join(" / ")}
-                              </span>
-                              {price ? (
-                                <span className="font-medium text-ink">{price}</span>
-                              ) : null}
-                            </div>
-                            <div className="mt-4 flex flex-wrap items-center gap-4 text-sm font-medium">
-                              {profile.bookingEnabled ? (
-                                <Link
-                                  href={`/agendar?servicio=${svc.slug}`}
-                                  className="btn inline-flex min-h-10 items-center justify-center rounded-full bg-sage px-4 py-2 text-sm font-semibold text-white no-underline transition-colors duration-150 hover:bg-sage-dark"
-                                >
-                                  Agendar
-                                </Link>
-                              ) : null}
-                              <Link
-                                href={`/servicios/${svc.slug}`}
-                                className="text-sage underline decoration-sage/40 underline-offset-4 hover:text-sage-dark hover:decoration-sage"
-                              >
-                                Ver detalles
-                              </Link>
-                            </div>
-                          </div>
-                        </div>
-                      </article>
-                    );
-                  })}
-                </div>
-              ) : null}
-            </div>
-          )}
-        </Container>
-      </section>
-
       {/* 5. Free Guided Activities & Preventive Library Poster Board */}
       <section
         id="recursos"
-        className="scroll-mt-20 border-t border-ink/10 bg-sand py-16 sm:py-24"
+        className="scroll-mt-20 border-t border-ink/10 bg-mist/40 py-16 sm:py-24"
       >
-        <Container>
+        <Container className={HOME_CONTAINER_CLS}>
           <SectionTitle
             title="Recursos gratuitos y prevención"
             description="Prácticas en video para hacer en casa y guías de cuidado cotidiano organizadas por disciplina."
@@ -1491,9 +1655,9 @@ export function HomeExperience({
       <section
         id="profesional"
         data-about-section
-        className="scroll-mt-20 border-t border-ink/10 bg-mist/45 py-16 sm:py-24"
+        className="scroll-mt-20 border-t border-ink/10 bg-sand py-16 sm:py-24"
       >
-        <Container>
+        <Container className={HOME_CONTAINER_CLS}>
           <div className="grid items-center gap-10 lg:grid-cols-12 lg:gap-16">
             <div className="mx-auto w-full max-w-md lg:col-span-5 lg:max-w-none">
               <div className="relative">
@@ -1560,12 +1724,12 @@ export function HomeExperience({
         </Container>
       </section>
 
-      {/* 7. Location, Contact & Monumental Scrubbed Closing Poster */}
+      {/* 7. Location, Contact & Softened Closing Poster */}
       <section
         id="contacto"
-        className="scroll-mt-20 border-t border-ink/10 bg-sand pb-20 pt-16 sm:pb-24 sm:pt-24"
+        className="scroll-mt-20 border-t border-ink/10 bg-mist/35 pb-20 pt-16 sm:pb-24 sm:pt-24"
       >
-        <Container>
+        <Container className={HOME_CONTAINER_CLS}>
           <div className="grid gap-8 lg:grid-cols-12 lg:items-stretch">
             <div className="rv-card-showcase flex flex-col justify-between p-7 sm:p-9 lg:col-span-5">
               <div>
@@ -1669,7 +1833,7 @@ export function HomeExperience({
             </div>
           </div>
 
-          {/* Monumental scrubbed closing poster */}
+          {/* Softened closing poster */}
           <div className="home-forest-band relative mt-14 overflow-hidden rounded-[32px] px-7 pb-6 pt-12 sm:mt-16 sm:px-12 sm:pt-16 lg:px-16 lg:pt-20">
             <div
               aria-hidden="true"
@@ -1690,14 +1854,14 @@ export function HomeExperience({
                     href={primaryCtaHref}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="btn inline-flex min-h-11 items-center justify-center rounded-full bg-[#f8f4ee] px-6 py-3 text-sm font-semibold text-[#12201a] no-underline transition-colors duration-150 hover:bg-white"
+                    className="btn inline-flex min-h-11 items-center justify-center rounded-full bg-[#f8f4ee] px-6 py-3 text-sm font-semibold text-[#1c2420] no-underline transition-colors duration-150 hover:bg-white"
                   >
                     {primaryCtaLabel}
                   </a>
                 ) : (
                   <Link
                     href={primaryCtaHref}
-                    className="btn inline-flex min-h-11 items-center justify-center rounded-full bg-[#f8f4ee] px-6 py-3 text-sm font-semibold text-[#12201a] no-underline transition-colors duration-150 hover:bg-white"
+                    className="btn inline-flex min-h-11 items-center justify-center rounded-full bg-[#f8f4ee] px-6 py-3 text-sm font-semibold text-[#1c2420] no-underline transition-colors duration-150 hover:bg-white"
                   >
                     {primaryCtaLabel}
                   </Link>
