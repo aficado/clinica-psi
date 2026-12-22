@@ -3,7 +3,11 @@ import Link from "next/link";
 import { cn } from "@/lib/utils";
 
 export function Container({ children, className }: { children: ReactNode; className?: string }) {
-  return <div className={cn("mx-auto w-full max-w-6xl px-4 sm:px-6", className)}>{children}</div>;
+  return (
+    <div className={cn("mx-auto w-full max-w-[1360px] px-4 sm:px-6 lg:px-10", className)}>
+      {children}
+    </div>
+  );
 }
 
 export function SectionTitle({
@@ -20,16 +24,20 @@ export function SectionTitle({
   return (
     <div className={cn("max-w-2xl", className)}>
       {eyebrow ? (
-        <p className="mb-2 text-sm font-medium text-sage">{eyebrow}</p>
+        <p className="mb-2.5 font-mono text-xs font-medium text-sage">{eyebrow}</p>
       ) : null}
-      <h2 className="text-3xl font-medium leading-tight text-ink sm:text-4xl">{title}</h2>
-      {description ? <p className="mt-3 text-base text-ink-soft">{description}</p> : null}
+      <h2 className="text-3xl font-semibold leading-[1.06] tracking-[-0.028em] text-ink sm:text-4xl lg:text-[2.85rem]">
+        {title}
+      </h2>
+      {description ? (
+        <p className="mt-3.5 text-base leading-relaxed text-ink-soft sm:text-lg">{description}</p>
+      ) : null}
     </div>
   );
 }
 
 const btnBase =
-  "btn inline-flex min-h-11 items-center justify-center gap-2 rounded-(--radius-btn) px-5 py-2.5 text-sm font-medium transition-colors duration-150";
+  "btn inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-5 py-2.5 text-sm font-medium transition-all duration-150 active:scale-[0.98]";
 
 export function Button({
   children,
@@ -106,7 +114,7 @@ export function Card({
   return (
     <Tag
       className={cn(
-        "rounded-(--radius-card) border border-ink/10 bg-white shadow-[0_1px_2px_rgba(31,42,39,0.05)]",
+        "rounded-(--radius-card) border border-ink/10 bg-white shadow-[0_1px_2px_rgba(23,34,29,0.05)]",
         className,
       )}
     >

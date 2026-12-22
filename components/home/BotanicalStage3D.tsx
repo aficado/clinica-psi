@@ -32,20 +32,20 @@ interface LightingPalette {
 }
 
 const LIGHT_PALETTE_HERO: LightingPalette = {
-  exposure: 0.92,
-  envIntensity: 0.42,
+  exposure: 0.96,
+  envIntensity: 0.46,
   hemiSky: "#fff6e8",
-  hemiGround: "#cbbba6",
-  hemiIntensity: 0.52,
+  hemiGround: "#a99882",
+  hemiIntensity: 0.56,
   keyColor: "#ffefd4",
-  keyIntensity: 2.35,
-  rimColor: "#f0c4a0",
-  rimIntensity: 1.15,
-  shadowColor: "#26302c",
-  shadowOpacity: 0.22,
-  pedestalColor: "#dcd2c4",
-  pedestalBevelColor: "#cfc3b3",
-  dustColor: "#e6c696",
+  keyIntensity: 2.45,
+  rimColor: "#f2c199",
+  rimIntensity: 1.55,
+  shadowColor: "#141d19",
+  shadowOpacity: 0.34,
+  pedestalColor: "#d6cab9",
+  pedestalBevelColor: "#c5b6a3",
+  dustColor: "#e8ca9c",
 };
 
 const DARK_PALETTE_HERO: LightingPalette = {
@@ -277,7 +277,7 @@ export function BotanicalStage3D({
     renderer.setClearColor(0x000000, 0);
 
     const canvas = renderer.domElement;
-    canvas.className = "block h-full w-full opacity-0 transition-opacity duration-500";
+    canvas.className = "block h-full w-full opacity-0 transition-opacity duration-700 ease-out";
     canvas.setAttribute("aria-hidden", "true");
     container.appendChild(canvas);
 
@@ -290,7 +290,7 @@ export function BotanicalStage3D({
     scene.environment = envRT.texture;
 
     const camera = new THREE.PerspectiveCamera(30, 1, 0.1, 40);
-    let targetLookY = variant === "hero" ? 1.05 : 0.94;
+    let targetLookY = variant === "hero" ? 1.05 : 1.05;
     let narrowFactor = 1;
 
     // Raking morning studio sunlight setup.
@@ -434,6 +434,9 @@ export function BotanicalStage3D({
       return dark ? DARK_PALETTE_PROCESS : LIGHT_PALETTE_PROCESS;
     };
 
+    let currentBaseRimIntensity = getPalette(isDarkMode()).rimIntensity;
+    let currentBaseKeyIntensity = getPalette(isDarkMode()).keyIntensity;
+
     const applyTheme = (dark: boolean) => {
       const p = getPalette(dark);
       renderer.toneMappingExposure = p.exposure;
@@ -458,11 +461,14 @@ export function BotanicalStage3D({
       if (dustMat) {
         dustMat.color.set(p.dustColor);
       }
+      currentBaseKeyIntensity = p.keyIntensity;
+      currentBaseRimIntensity = p.rimIntensity;
     };
 
     applyTheme(isDarkMode());
 
     let smoothProgress = clamp01(progressRef?.current ?? 0);
+    let lastRenderedProgress = -1;
     let pointerTargetX = 0;
     let pointerTargetY = 0;
     let pointerX = 0;
@@ -472,46 +478,73 @@ export function BotanicalStage3D({
     let revealed = false;
     let cancelled = false;
 
+    // Pre-allocated colors for zero-allocation scroll-driven daylight shift.
+    const keyColorAct1 = new THREE.Color("#fff0d8"); // Warm morning ivory
+    const keyColorAct2 = new THREE.Color("#f6f8f4"); // Crisp balanced daylight
+    const keyColorAct3 = new THREE.Color("#f2b98b"); // Golden-amber rim contrast
+    const rimColorBase = new THREE.Color("#f0c4a0");
+    const rimColorWarm = new THREE.Color("#f4b581");
+    const tempKeyColor = new THREE.Color();
+    const tempRimColor = new THREE.Color();
+
     const applyHeroFraming = () => {
-      const dist = 6.25 * narrowFactor;
-      const elev = targetLookY + 0.52;
+      const dist = 5.95 * narrowFactor;
+      const elev = targetLookY + 0.42;
       camera.position.set(0, elev, dist);
       camera.lookAt(0, targetLookY, 0);
-      keyLight.position.set(3.6, 4.6, 2.8);
+      keyLight.position.set(3.5, 4.4, 2.7);
+      rimLight.position.set(-3.2, 3.1, -3.6);
     };
 
     const applyProcessPose = (p: number) => {
-      // Smooth 3-act choreography with pedestal framed in every act:
-      // Act 1 (p=0.0): dist ~6.10, elev ~1.15, front-3/4 angle with handle visible.
-      // Act 2 (p=0.5): dist ~6.65, elev ~1.50, turned ~155 deg under moving daylight.
-      // Act 3 (p=1.0): dist ~6.40, elev ~1.72, serene angle settled at ~300 deg.
-      const t12 = smoothstep(0.08, 0.5, p);
-      const t23 = smoothstep(0.54, 0.96, p);
+      const clamped = clamp01(p);
+      // Full ~215° azimuthal orbit around the ceramic vessel (-0.45 rad -> +3.30 rad).
+      const orbitAngle = lerp(-0.45, 3.3, clamped);
+      const midArc = Math.sin(clamped * Math.PI);
 
-      const dist = lerp(lerp(6.1, 6.65, t12), 6.4, t23) * narrowFactor;
-      const elev = lerp(lerp(1.15, 1.5, t12), 1.72, t23);
-      const camAngle = lerp(lerp(0.24, 0.06, t12), -0.05, t23);
-      const objRotY = lerp(
-        lerp(THREE.MathUtils.degToRad(20), THREE.MathUtils.degToRad(155), t12),
-        THREE.MathUtils.degToRad(300),
-        t23,
-      );
+      // Gentle camera dolly-in & elevation arc across 0 -> 0.5 -> 1.0 (start ~7.45 -> mid ~6.70 -> end ~6.95).
+      const dist = (lerp(7.45, 6.95, clamped) - midArc * 0.5) * narrowFactor;
+      const elev = lerp(1.22, 1.58, clamped) + midArc * 0.22;
 
       camera.position.set(
-        Math.sin(camAngle) * dist,
+        Math.sin(orbitAngle) * dist,
         elev,
-        Math.cos(camAngle) * dist,
+        Math.cos(orbitAngle) * dist,
       );
       camera.lookAt(0, targetLookY, 0);
-      modelPivot.rotation.set(0, objRotY, 0);
+      modelPivot.rotation.set(0, 0, 0);
 
-      // Orbit the morning sunlight smoothly across the room as scroll advances.
-      const lightAngle = 0.5 + p * 1.15;
+      // Raking daylight sweep rotating with the orbit so the vessel stays sculpted.
+      const lightAngle = orbitAngle + lerp(0.95, 1.38, clamped);
+      const lightElev = lerp(4.4, 3.35, clamped) + midArc * 0.45;
       keyLight.position.set(
-        Math.sin(lightAngle) * 4.5,
-        4.2,
-        Math.cos(lightAngle) * 4.5,
+        Math.sin(lightAngle) * 4.6,
+        lightElev,
+        Math.cos(lightAngle) * 4.6,
       );
+
+      // Golden-amber rim counter-light opposite the key for Act 3 dark-forest separation.
+      const rimAngle = orbitAngle - lerp(2.1, 2.5, clamped);
+      rimLight.position.set(
+        Math.sin(rimAngle) * 4.2,
+        lerp(2.6, 3.5, clamped),
+        Math.cos(rimAngle) * 4.2,
+      );
+
+      // Smooth key-light hue shift: #fff0d8 (Act 1) -> #f6f8f4 (Act 2) -> #f2b98b (Act 3).
+      if (clamped <= 0.5) {
+        tempKeyColor.lerpColors(keyColorAct1, keyColorAct2, smoothstep(0.05, 0.5, clamped));
+      } else {
+        tempKeyColor.lerpColors(keyColorAct2, keyColorAct3, smoothstep(0.5, 0.96, clamped));
+      }
+      keyLight.color.copy(tempKeyColor);
+
+      const act3Warmth = smoothstep(0.55, 0.96, clamped);
+      tempRimColor.lerpColors(rimColorBase, rimColorWarm, act3Warmth);
+      rimLight.color.copy(tempRimColor);
+
+      keyLight.intensity = currentBaseKeyIntensity * lerp(1.0, 1.08, act3Warmth);
+      rimLight.intensity = currentBaseRimIntensity * lerp(0.95, 1.75, act3Warmth);
     };
 
     const renderOnce = () => {
@@ -557,6 +590,9 @@ export function BotanicalStage3D({
 
     const themeObserver = new MutationObserver(() => {
       applyTheme(isDarkMode());
+      if (variant === "process") {
+        applyProcessPose(smoothProgress);
+      }
       if (modelLoaded) {
         renderOnce();
       }
@@ -601,42 +637,59 @@ export function BotanicalStage3D({
       elapsed += dt;
 
       if (variant === "hero") {
-        const damp = 1 - Math.exp(-dt * 4.5);
-        pointerX = lerp(pointerX, pointerTargetX, damp);
-        pointerY = lerp(pointerY, pointerTargetY, damp);
+        if (!prefersReduced) {
+          const damp = 1 - Math.exp(-dt * 4.5);
+          pointerX = lerp(pointerX, pointerTargetX, damp);
+          pointerY = lerp(pointerY, pointerTargetY, damp);
 
-        modelPivot.rotation.y = Math.sin(elapsed * 0.24) * 0.1 + pointerX * 0.12;
-        modelPivot.rotation.x = pointerY * 0.04;
+          modelPivot.rotation.y = Math.sin(elapsed * 0.22) * 0.08 + pointerX * 0.14;
+          modelPivot.rotation.x = pointerY * 0.045;
 
-        // Drift warm dust motes gently around the plant.
-        if (dustGeo && dustBase && dustPhase) {
-          const posAttr = dustGeo.getAttribute("position") as THREE.BufferAttribute;
-          const arr = posAttr.array as Float32Array;
-          for (let i = 0; i < dustCount; i++) {
-            const phase = dustPhase[i * 2];
-            const speed = dustPhase[i * 2 + 1];
-            const bx = dustBase[i * 3];
-            const by = dustBase[i * 3 + 1];
-            const bz = dustBase[i * 3 + 2];
-            arr[i * 3] = bx + Math.sin(elapsed * speed + phase) * 0.14;
-            arr[i * 3 + 1] = by + Math.sin(elapsed * speed * 0.72 + phase * 1.4) * 0.11;
-            arr[i * 3 + 2] = bz + Math.cos(elapsed * speed * 0.85 + phase) * 0.1;
+          // Drift warm dust motes gently around the plant.
+          if (dustGeo && dustBase && dustPhase) {
+            const posAttr = dustGeo.getAttribute("position") as THREE.BufferAttribute;
+            const arr = posAttr.array as Float32Array;
+            for (let i = 0; i < dustCount; i++) {
+              const phase = dustPhase[i * 2];
+              const speed = dustPhase[i * 2 + 1];
+              const bx = dustBase[i * 3];
+              const by = dustBase[i * 3 + 1];
+              const bz = dustBase[i * 3 + 2];
+              arr[i * 3] = bx + Math.sin(elapsed * speed + phase) * 0.14;
+              arr[i * 3 + 1] = by + Math.sin(elapsed * speed * 0.72 + phase * 1.4) * 0.11;
+              arr[i * 3 + 2] = bz + Math.cos(elapsed * speed * 0.85 + phase) * 0.1;
+            }
+            posAttr.needsUpdate = true;
           }
-          posAttr.needsUpdate = true;
         }
+        renderOnce();
       } else {
+        // Scroll-driven orbit/dolly ALWAYS tracks progressRef.current, even under reduced motion.
         const targetProgress = clamp01(progressRef?.current ?? 0);
-        const lerpFactor = 1 - Math.exp(-dt * 6.0);
-        smoothProgress = lerp(smoothProgress, targetProgress, lerpFactor);
-        applyProcessPose(smoothProgress);
+        if (prefersReduced) {
+          smoothProgress = targetProgress;
+        } else {
+          const lerpFactor = 1 - Math.exp(-dt * 7.5);
+          smoothProgress = lerp(smoothProgress, targetProgress, lerpFactor);
+          if (Math.abs(targetProgress - smoothProgress) < 0.00025) {
+            smoothProgress = targetProgress;
+          }
+        }
+
+        if (Math.abs(smoothProgress - lastRenderedProgress) > 0.0001) {
+          lastRenderedProgress = smoothProgress;
+          applyProcessPose(smoothProgress);
+          renderOnce();
+        }
       }
 
-      renderOnce();
       rafId = window.requestAnimationFrame(tick);
     };
 
     const startLoop = () => {
-      if (prefersReduced || isRunning || !isVisible || !modelLoaded || cancelled) {
+      // Allow process loop even when prefersReduced is true so scroll-synced orbit always runs.
+      const allowLoop = variant === "process" || !prefersReduced;
+      if (!allowLoop || isRunning || !isVisible || !modelLoaded || cancelled) {
         return;
       }
       isRunning = true;
@@ -659,10 +712,10 @@ export function BotanicalStage3D({
         isVisible = entry.isIntersecting;
         if (isVisible) {
           if (!modelLoaded) return;
-          if (prefersReduced) {
-            renderOnce();
-          } else {
+          if (variant === "process" || !prefersReduced) {
             startLoop();
+          } else {
+            renderOnce();
           }
         } else {
           stopLoop();
@@ -745,13 +798,14 @@ export function BotanicalStage3D({
         modelPivot.add(normalizationGroup);
         modelPivot.updateMatrixWorld(true);
 
-        targetLookY = variant === "hero" ? 1.05 : 0.94;
+        targetLookY = variant === "hero" ? 1.02 : 1.05;
         modelLoaded = true;
 
         if (variant === "hero") {
           applyHeroFraming();
         } else {
           smoothProgress = clamp01(progressRef?.current ?? 0);
+          lastRenderedProgress = smoothProgress;
           applyProcessPose(smoothProgress);
         }
 
@@ -760,7 +814,7 @@ export function BotanicalStage3D({
           revealCanvas();
         });
 
-        if (!prefersReduced && isVisible) {
+        if ((variant === "process" || !prefersReduced) && isVisible) {
           startLoop();
         }
       },
