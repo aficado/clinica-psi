@@ -24,7 +24,7 @@ export function SectionTitle({
   return (
     <div className={cn("max-w-2xl", className)}>
       {eyebrow ? (
-        <p className="mb-2.5 font-mono text-xs font-medium text-sage">{eyebrow}</p>
+        <p className="mb-3 text-sm font-medium text-sage">{eyebrow}</p>
       ) : null}
       <h2 className="text-3xl font-semibold leading-[1.06] tracking-[-0.028em] text-ink sm:text-4xl lg:text-[2.85rem]">
         {title}

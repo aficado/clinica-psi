@@ -15,7 +15,7 @@ export function Footer({
   const hasSocials = Boolean(profile.instagramUrl || profile.facebookUrl);
 
   return (
-    <footer className="mt-16 border-t border-ink/10 bg-mist/45 sm:mt-20">
+    <footer className="relative z-10 mt-16 border-t border-ink/10 bg-mist sm:mt-20">
       <Container className="pb-20 pt-12 sm:pb-20 sm:pt-16">
         <div className="grid gap-10 sm:grid-cols-2 lg:grid-cols-4">
           <div className="sm:col-span-2 lg:col-span-1">

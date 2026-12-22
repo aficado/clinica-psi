@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Instrument_Sans, Geist_Mono } from "next/font/google";
+import { Instrument_Sans } from "next/font/google";
 import { getSiteProfile } from "@/lib/profile";
 import { SiteChrome } from "@/components/SiteChrome";
 import "./globals.css";
@@ -13,17 +13,10 @@ const instrumentSans = Instrument_Sans({
   display: "swap",
 });
 
-const geistMono = Geist_Mono({
-  subsets: ["latin"],
-  variable: "--font-geist-mono",
-  weight: ["400", "500"],
-  display: "swap",
-});
-
 export const viewport: Viewport = {
   themeColor: [
     { media: "(prefers-color-scheme: light)", color: "#f8f4ee" },
-    { media: "(prefers-color-scheme: dark)", color: "#0e1512" },
+    { media: "(prefers-color-scheme: dark)", color: "#1c1e1d" },
   ],
 };
 
@@ -61,7 +54,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html
       lang="es-MX"
-      className={`${instrumentSans.variable} ${geistMono.variable}`}
+      className={instrumentSans.variable}
       suppressHydrationWarning
     >
       <head>
