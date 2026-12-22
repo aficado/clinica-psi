@@ -1326,8 +1326,8 @@ export function LmsCourseEditor({ initialCourse }: { initialCourse: CourseDetail
   return (
     <div className="space-y-6">
       {/* Encabezado */}
-      <header className="flex flex-col gap-4 border-b border-ink/10 pb-4 lg:flex-row lg:items-center lg:justify-between">
-        <div className="flex min-w-0 flex-col items-start gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:gap-3">
+      <header className="flex flex-col gap-3 border-b border-ink/10 pb-4">
+        <div>
           <Link
             href="/admin/lms/cursos"
             className="no-underline inline-flex h-8 items-center gap-1.5 rounded-lg px-2 text-sm text-ink-soft transition-colors hover:bg-white hover:text-ink"
@@ -1335,59 +1335,72 @@ export function LmsCourseEditor({ initialCourse }: { initialCourse: CourseDetail
             <Icon name="back" />
             <span>Cursos</span>
           </Link>
-          <span className="hidden text-ink/25 sm:inline" aria-hidden="true">
-            /
-          </span>
-          <h1 className="font-display text-xl font-medium leading-snug text-ink sm:truncate sm:text-2xl">
-            {course.title}
-          </h1>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3">
-          <label className="inline-flex items-center gap-2">
-            <span className="sr-only">Estado del curso</span>
-            <select
-              disabled={updatingStatus}
-              value={course.status}
-              onChange={(e) => handleStatusChange(e.target.value as CourseStatus)}
-              className="h-9 rounded-lg border border-ink/15 bg-white px-3 text-sm text-ink focus:border-sage focus:outline-none disabled:opacity-60"
-            >
-              <option value="borrador">Borrador</option>
-              <option value="publicado">Publicado</option>
-            </select>
-          </label>
+        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+          <h1 className="min-w-0 font-display text-xl font-medium leading-snug text-ink sm:text-2xl lg:truncate">
+            {course.title}
+          </h1>
 
-          <div
-            role="tablist"
-            aria-label="Secciones del editor"
-            className="inline-flex rounded-lg border border-ink/10 bg-white p-1"
-          >
-            {(
-              [
-                { id: "temario", label: "Temario y exámenes" },
-                { id: "configuracion", label: "Configuración" },
-              ] as const
-            ).map((item) => {
-              const active = tab === item.id;
-              return (
+          <div className="flex shrink-0 flex-wrap items-center gap-3">
+            {course.status === "borrador" ? (
+              <>
+                <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs text-ink-soft">
+                  <span className="h-2 w-2 shrink-0 rounded-full bg-ink/25" aria-hidden="true" />
+                  Borrador
+                </span>
                 <button
-                  key={item.id}
                   type="button"
-                  role="tab"
-                  aria-selected={active}
-                  onClick={() => {
-                    setTab(item.id);
-                    setFeedback(null);
-                  }}
-                  className={cn(
-                    "inline-flex h-8 items-center rounded-md px-3 text-sm transition-colors",
-                    active ? "bg-mist font-medium text-ink" : "text-ink-soft hover:text-ink",
-                  )}
+                  disabled={updatingStatus}
+                  onClick={() => handleStatusChange("publicado")}
+                  className="inline-flex h-9 items-center whitespace-nowrap rounded-lg bg-sage px-3.5 text-sm font-medium text-white transition-colors hover:bg-sage-dark disabled:opacity-60"
                 >
-                  {item.label}
+                  Publicar curso
                 </button>
-              );
-            })}
+              </>
+            ) : (
+              <button
+                type="button"
+                disabled={updatingStatus}
+                onClick={() => handleStatusChange("borrador")}
+                className="inline-flex h-9 items-center whitespace-nowrap rounded-lg border border-ink/15 bg-white px-3.5 text-sm text-ink-soft transition-colors hover:border-ink/30 hover:text-ink disabled:opacity-60"
+              >
+                Guardar como borrador
+              </button>
+            )}
+
+            <div
+              role="tablist"
+              aria-label="Secciones del editor"
+              className="inline-flex shrink-0 rounded-lg border border-ink/10 bg-white p-1"
+            >
+              {(
+                [
+                  { id: "temario", label: "Temario y exámenes" },
+                  { id: "configuracion", label: "Configuración" },
+                ] as const
+              ).map((item) => {
+                const active = tab === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => {
+                      setTab(item.id);
+                      setFeedback(null);
+                    }}
+                    className={cn(
+                      "inline-flex h-8 items-center whitespace-nowrap rounded-md px-3 text-sm transition-colors",
+                      active ? "bg-mist font-medium text-ink" : "text-ink-soft hover:text-ink",
+                    )}
+                  >
+                    {item.label}
+                  </button>
+                );
+              })}
+            </div>
           </div>
         </div>
       </header>
@@ -1978,7 +1991,26 @@ export function LmsCourseEditor({ initialCourse }: { initialCourse: CourseDetail
               </div>
             </div>
 
-            <div className="mt-6 flex justify-end border-t border-ink/10 pt-5">
+            <div className="mt-6 flex flex-wrap items-center justify-end gap-3 border-t border-ink/10 pt-5">
+              {course.status === "borrador" ? (
+                <button
+                  type="button"
+                  disabled={updatingStatus || savingSettings}
+                  onClick={() => handleStatusChange("publicado")}
+                  className="inline-flex h-10 items-center rounded-lg border border-ink/15 bg-white px-4 text-sm text-ink-soft transition-colors hover:border-ink/30 hover:text-ink disabled:opacity-60"
+                >
+                  Publicar curso
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  disabled={updatingStatus || savingSettings}
+                  onClick={() => handleStatusChange("borrador")}
+                  className="inline-flex h-10 items-center rounded-lg border border-ink/15 bg-white px-4 text-sm text-ink-soft transition-colors hover:border-ink/30 hover:text-ink disabled:opacity-60"
+                >
+                  Guardar como borrador
+                </button>
+              )}
               <button
                 type="submit"
                 disabled={savingSettings}

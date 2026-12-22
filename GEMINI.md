@@ -12,7 +12,7 @@
 Aplicación monolítica modular en Next.js 15 + `node:sqlite` (WAL) + almacenamiento local fuera de `public/`, validada en local y lista para desplegar en 1 VPS propio con Nginx + HTTPS.
 
 ### Sitio clínico público y contenido gratuito
-1. **Home (`/`) y Servicios (`/servicios`)**: únicamente terapias de la clínica, agenda sin cuentas (`/agendar`, `/mi-cita/[token]`) y recursos gratuitos (`Actividades` y `Preventivo`). **Cero** referencias a clases ni cursos de paga en Home, Header, Servicios ni `sitemap.xml`.
+1. **Home (`/`) y Servicios (`/servicios`)**: únicamente terapias de la clínica, agenda sin cuentas (`/agendar`, `/mi-cita/[token]`) y recursos gratuitos (`Actividades` y `Preventivo`). La Home integra diseño editorial atmosférico con **GSAP ScrollTrigger** (sección *pinned* en 3 actos sincronizada con scroll) y **Three.js** (`GLTFLoader` + `RoomEnvironment` + sombras suaves) usando dos modelos 3D reales CC0 de Poly Haven (`potted_plant_02` -> `public/models/hero-plant.glb`, `ceramic_vase_04` -> `public/models/process-ceramic.glb`). **Cero** referencias a clases ni cursos de paga en Home, Header, Servicios ni `sitemap.xml`.
 2. **Actividades gratuitas (`/actividades`)**: videos informativos autohospedados de bienestar filtrables por categoría.
 3. **Contenido preventivo (`/bienestar`)**: artículos y videos autohospedados por disciplina.
 4. **Cursos gratuitos (`/cursos`)**: página vacía reservada únicamente para futuros cursos gratuitos (sin cursos de paga, sin precios, sin enlaces a `/aula` ni `/admin`; `/cursos/[slug]` devuelve `404`).
@@ -21,7 +21,7 @@ Aplicación monolítica modular en Next.js 15 + `node:sqlite` (WAL) + almacenami
 7. **Cumplimiento legal**: aviso visible informativo no médico (`MedicalDisclaimer`) y aviso de privacidad LFPDPPP en `/privacidad`.
 
 ### LMS privado (`/aula/*` y `/admin/lms/*`)
-1. **Separación de paneles admin**: login único (`/admin/login`) -> selector post-login (`/admin/entrar`) -> **Panel Clínica** (`/admin/*`, `AdminShell`) o **Panel Academia · LMS** (`/admin/lms/*`, `LmsAdminShell`: `Resumen`, `Cursos`, `Entregas`, `Inscripciones`, `Alumnos`). Cero botones `"Previsualizar"` en el panel LMS.
+1. **Separación de paneles admin**: login único (`/admin/login`) -> selector post-login (`/admin/entrar`) -> **Panel Clínica** (`/admin/*`, `AdminShell`) o **Panel Academia · LMS** (`/admin/lms/*`, `LmsAdminShell`: `Resumen`, `Cursos`, `Entregas`, `Inscripciones`, `Alumnos`). Cero botones `"Previsualizar"` en el panel LMS. Sin columna ni etiqueta general `"Publicado"` en Resumen ni Cursos (solo marca discreta `"Borrador"` en los que lo son); cada curso tiene acciones individuales `"Guardar como borrador"` / `"Publicar curso"` dentro de su editor.
 2. **Cursos, segmentos y progreso consolidado**:
    - Cada curso define nombre, lecciones planeadas (`planned_lessons_count`) y segmentos (`course_modules`, mostrados como `Segmentos`).
    - Cada lección tiene `counts_for_progress` (checkbox `Cuenta para %`), descripción/instrucciones markdown, video protegido sin descarga (`/api/lms/video/[lessonId]`), archivos descargables privados (PDF máx. 25 MB, imágenes máx. 10 MB vía `/api/lms/resource/[resourceId]`) y enlaces externos.
@@ -34,7 +34,7 @@ Aplicación monolítica modular en Next.js 15 + `node:sqlite` (WAL) + almacenami
 5. **Paquete de despliegue VPS**: `deploy/` (`nginx.conf`, `raiz-viva.service`, `backup-sqlite.sh`, `README-VPS.md`).
 
 ### Excluido (diferido a Fase 3)
-- Constancias/certificados PDF, pasarelas de pago automáticas (Stripe/Mercado Pago), multi-profesional, GSAP/Three.js, embeds de YouTube/Vimeo.
+- Constancias/certificados PDF, pasarelas de pago automáticas (Stripe/Mercado Pago), multi-profesional, embeds de YouTube/Vimeo.
 
 ---
 

@@ -34,13 +34,10 @@ export default async function AdminLmsPage() {
   const stats = countLmsStats();
 
   const totalCourses = stats.cursosPublicados + stats.cursosBorrador;
-  const publishedLabel = `${stats.cursosPublicados} ${
-    stats.cursosPublicados === 1 ? "publicado" : "publicados"
-  }`;
   const draftNote =
-    stats.cursosBorrador === 0
-      ? publishedLabel
-      : `${publishedLabel} · ${stats.cursosBorrador} en borrador`;
+    stats.cursosBorrador > 0
+      ? `${stats.cursosBorrador} en borrador`
+      : "Activos en el aula";
 
   const studentsNote =
     stats.inscripcionesActivas === 1
@@ -150,7 +147,6 @@ export default async function AdminLmsPage() {
           ) : (
             <ul className="divide-y divide-ink/10">
               {courses.map((course) => {
-                const isPublished = course.status === "publicado";
                 const goal = course.plannedLessonsCount || course.lessonCount;
                 return (
                   <li key={course.id}>
@@ -204,17 +200,12 @@ export default async function AdminLmsPage() {
                       </div>
 
                       <div className="hidden shrink-0 items-center gap-4 sm:flex">
-                        <span className="inline-flex items-center gap-1.5 text-xs text-ink-soft">
-                          <span
-                            className={
-                              isPublished
-                                ? "h-2 w-2 shrink-0 rounded-full bg-sage"
-                                : "h-2 w-2 shrink-0 rounded-full bg-ink/25"
-                            }
-                            aria-hidden="true"
-                          />
-                          {isPublished ? "Publicado" : "Borrador"}
-                        </span>
+                        {course.status === "borrador" ? (
+                          <span className="inline-flex items-center gap-1.5 text-xs text-ink-soft">
+                            <span className="h-2 w-2 shrink-0 rounded-full bg-ink/25" aria-hidden="true" />
+                            Borrador
+                          </span>
+                        ) : null}
                         <span className="w-16 text-right text-xs tabular-nums text-ink-soft">
                           {course.activeEnrollments}{" "}
                           {course.activeEnrollments === 1 ? "alumno" : "alumnos"}

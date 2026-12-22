@@ -200,21 +200,21 @@ export function LmsCoursesList({
         </div>
       ) : (
         <div className="overflow-hidden rounded-xl border border-ink/10 bg-white">
-          <div className="hidden grid-cols-12 items-center gap-4 border-b border-ink/10 bg-sand/40 px-6 py-3 text-xs font-medium text-ink-soft md:grid">
-            <span className="col-span-9">Curso</span>
-            <span className="col-span-3 text-right">Estado</span>
+          <div className="hidden border-b border-ink/10 bg-sand/40 px-6 py-3 text-xs font-medium text-ink-soft md:block">
+            <span>Curso</span>
           </div>
 
           <ul className="divide-y divide-ink/10">
             {courses.map((course) => {
-              const isPublished = course.status === "publicado";
+              const showRightMeta =
+                course.status === "borrador" || course.pendingExamReviews > 0;
               return (
                 <li key={course.id}>
                   <Link
                     href={`/admin/lms/cursos/${course.id}`}
-                    className="no-underline flex flex-col gap-3 px-6 py-4 transition-colors hover:bg-sand/50 md:grid md:grid-cols-12 md:items-center md:gap-4"
+                    className="no-underline flex flex-col gap-3 px-6 py-4 transition-colors hover:bg-sand/50 sm:flex-row sm:items-center sm:justify-between sm:gap-4"
                   >
-                    <div className="flex min-w-0 items-center gap-4 md:col-span-9">
+                    <div className="flex min-w-0 items-center gap-4">
                       <div className="flex h-12 w-20 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-ink/10 bg-sand">
                         {course.coverImageUrl ? (
                           // eslint-disable-next-line @next/next/no-img-element
@@ -237,25 +237,25 @@ export function LmsCoursesList({
                       </div>
                     </div>
 
-                    <div className="flex items-center justify-between gap-2 md:col-span-3 md:justify-end">
-                      <span className="inline-flex items-center gap-2 text-xs text-ink-soft">
-                        <span
-                          className={
-                            isPublished
-                              ? "h-2 w-2 shrink-0 rounded-full bg-sage"
-                              : "h-2 w-2 shrink-0 rounded-full bg-ink/25"
-                          }
-                          aria-hidden="true"
-                        />
-                        {isPublished ? "Publicado" : "Borrador"}
-                      </span>
-                      {course.pendingExamReviews > 0 ? (
-                        <span className="text-xs font-medium tabular-nums text-terracotta-dark md:ml-3">
-                          {course.pendingExamReviews}{" "}
-                          {course.pendingExamReviews === 1 ? "entrega" : "entregas"}
-                        </span>
-                      ) : null}
-                    </div>
+                    {showRightMeta ? (
+                      <div className="flex shrink-0 items-center gap-3 sm:justify-end">
+                        {course.status === "borrador" ? (
+                          <span className="inline-flex items-center gap-1.5 text-xs text-ink-soft">
+                            <span
+                              className="h-2 w-2 shrink-0 rounded-full bg-ink/25"
+                              aria-hidden="true"
+                            />
+                            Borrador
+                          </span>
+                        ) : null}
+                        {course.pendingExamReviews > 0 ? (
+                          <span className="text-xs font-medium tabular-nums text-terracotta-dark">
+                            {course.pendingExamReviews}{" "}
+                            {course.pendingExamReviews === 1 ? "entrega" : "entregas"}
+                          </span>
+                        ) : null}
+                      </div>
+                    ) : null}
                   </Link>
                 </li>
               );
