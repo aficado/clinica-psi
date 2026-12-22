@@ -24,10 +24,16 @@
 html {
   scroll-behavior: smooth;
   font-synthesis: none;
-  --rv-vine-stem: #4d6e5d;
-  --rv-vine-leaf: #6e8f7c;
-  --rv-vine-leaf-soft: #8ba896;
-  --rv-vine-bud: #c97e5b;
+  --rv-vine-stem-dark: #334a3e;
+  --rv-vine-stem: #4c6b5b;
+  --rv-vine-stem-light: #7c9b89;
+  --rv-vine-leaf-dark: #3f5d4e;
+  --rv-vine-leaf-mid: #5e826e;
+  --rv-vine-leaf-light: #8eaf9b;
+  --rv-vine-vein: rgba(248, 244, 238, 0.42);
+  --rv-vine-bud: #c97d5a;
+  --rv-vine-bud-light: #e4a585;
+  --rv-vine-shadow: rgba(28, 36, 32, 0.14);
 }
 
 body {
@@ -107,10 +113,16 @@ html.dark {
   --color-sage-light: #729d87;
   --color-terracotta: #df9b7a;
   --color-terracotta-dark: #eab093;
-  --rv-vine-stem: #7ea38f;
-  --rv-vine-leaf: #6e937f;
-  --rv-vine-leaf-soft: #597967;
-  --rv-vine-bud: #df9b7a;
+  --rv-vine-stem-dark: #3c5448;
+  --rv-vine-stem: #668a77;
+  --rv-vine-stem-light: #93b7a3;
+  --rv-vine-leaf-dark: #476656;
+  --rv-vine-leaf-mid: #688e79;
+  --rv-vine-leaf-light: #8fb49f;
+  --rv-vine-vein: rgba(236, 234, 228, 0.28);
+  --rv-vine-bud: #df9a78;
+  --rv-vine-bud-light: #f0be9f;
+  --rv-vine-shadow: rgba(0, 0, 0, 0.28);
 }
 
 html.dark .bg-white { background-color: #242725; }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import Link from "next/link";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
@@ -12,11 +12,7 @@ import { formatVideoDuration } from "@/components/VideoPlayer";
 import { MapBlock } from "@/components/MapBlock";
 import { Button, Container, Icon, SectionTitle } from "@/components/ui";
 import { BotanicalStage3D } from "@/components/home/BotanicalStage3D";
-import {
-  PinnedStageVines,
-  ScrollVines,
-  type PinnedStageVinesHandle,
-} from "@/components/home/ScrollVines";
+import { ScrollVines } from "@/components/home/ScrollVines";
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -30,64 +26,60 @@ export interface HomeExperienceProps {
 }
 
 interface ProcessAct {
+  id: "paso-1" | "paso-2" | "paso-3";
   indexLabel: string;
   shortLabel: string;
+  eyebrow: string;
   title: string;
   body: string;
-  phaseCaption: string;
-  targetProgress: number;
+  alt: string;
   points: [string, string, string];
-  cardTitle: string;
-  chips: [string, string, string];
 }
 
-const HOME_CONTAINER_CLS = "px-4 sm:px-6 lg:px-14 xl:px-16 2xl:px-10";
+const HOME_CONTAINER_CLS = "px-4 sm:px-6 lg:px-10 xl:px-24 2xl:px-28";
 
 const PROCESS_ACTS: ProcessAct[] = [
   {
+    id: "paso-1",
     indexLabel: "01",
     shortLabel: "Escucha",
+    eyebrow: "Paso 01 · Primera sesión · 50 min",
     title: "Primera escucha con claridad",
     body: "Conversamos sobre tu motivo de consulta, entendemos tu contexto actual y definimos objetivos realistas desde la primera sesión.",
-    phaseCaption: "Apertura y escucha",
-    targetProgress: 0.14,
+    alt: "Espacio de consulta para la primera sesión de escucha y encuadre",
     points: [
-      "Exploramos qué te trae a consulta sin juicios ni prisas.",
-      "Acordamos objetivos concretos y un ritmo viable para ti.",
-      "Resolvemos dudas sobre modalidad presencial o en línea.",
+      "Exploramos qué te trae a consulta sin juicios ni prisas",
+      "Acordamos objetivos concretos y un ritmo viable para ti",
+      "Resolvemos dudas sobre modalidad presencial o en línea",
     ],
-    cardTitle: "Primera sesión · 50 min",
-    chips: ["Motivo de consulta", "Objetivos claros", "Confidencialidad"],
   },
   {
+    id: "paso-2",
     indexLabel: "02",
     shortLabel: "Herramientas",
+    eyebrow: "Paso 02 · Trabajo entre sesiones",
     title: "Herramientas prácticas a tu ritmo",
     body: "Trabajo basado en evidencia adaptado a tu semana, en sesiones presenciales o por videollamada sin trámites innecesarios.",
-    phaseCaption: "Estructura práctica",
-    targetProgress: 0.5,
+    alt: "Recursos prácticos y ejercicios clínicos para el trabajo entre sesiones",
     points: [
-      "Recursos claros para regular el estrés y organizar el descanso.",
-      "Ejercicios aplicables entre sesiones según tu día a día.",
-      "Revisión periódica para ajustar el plan a tus avances.",
+      "Recursos claros para regular el estrés y organizar el descanso",
+      "Ejercicios aplicables entre sesiones según tu día a día",
+      "Revisión periódica para ajustar el plan a tus avances",
     ],
-    cardTitle: "Trabajo entre sesiones",
-    chips: ["Regulación del estrés", "Registro sencillo", "Ajuste semanal"],
   },
   {
+    id: "paso-3",
     indexLabel: "03",
     shortLabel: "Autonomía",
+    eyebrow: "Paso 03 · Cuidado que perdura",
     title: "Autonomía que se sostiene",
     body: "Seguimiento flexible y prácticas concretas para aplicar en tu vida cotidiana, respetando tu ritmo y tu proceso de cierre.",
-    phaseCaption: "Autonomía sostenible",
-    targetProgress: 0.88,
+    alt: "Acompañamiento preventivo orientado a la autonomía cotidiana",
     points: [
-      "Espaciamos las sesiones conforme ganas seguridad y claridad.",
-      "Dejamos un plan de cuidado preventivo para momentos difíciles.",
-      "Puedes retomar acompañamiento cuando lo necesites.",
+      "Espaciamos las sesiones conforme ganas seguridad y claridad",
+      "Dejamos un plan de cuidado preventivo para momentos difíciles",
+      "Puedes retomar acompañamiento cuando lo necesites",
     ],
-    cardTitle: "Cuidado que perdura",
-    chips: ["Sesiones espaciadas", "Plan preventivo", "Cierre acompañado"],
   },
 ];
 
@@ -350,16 +342,9 @@ export function HomeExperience({
   const servicesRailRef = useRef<HTMLSpanElement>(null);
   const servicesBarRef = useRef<HTMLSpanElement>(null);
   const servicesPctRef = useRef<HTMLSpanElement>(null);
-  const servicesVinesRef = useRef<PinnedStageVinesHandle | null>(null);
+  const serviceTabRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const activeServiceIdxRef = useRef(0);
-
-  // Process pinned showcase refs
-  const processTrackRef = useRef<HTMLElement>(null);
-  const processRailRef = useRef<HTMLSpanElement>(null);
-  const processBarRef = useRef<HTMLSpanElement>(null);
-  const processPctRef = useRef<HTMLSpanElement>(null);
-  const processVinesRef = useRef<PinnedStageVinesHandle | null>(null);
-  const activeActRef = useRef<0 | 1 | 2>(0);
+  const programScrollUntilRef = useRef(0);
 
   const [activeServiceIdx, setActiveServiceIdx] = useState(0);
   const [activeAct, setActiveAct] = useState<0 | 1 | 2>(0);
@@ -414,13 +399,12 @@ export function HomeExperience({
       "/images/hero.svg",
   ];
 
-  const currentAct = PROCESS_ACTS[activeAct];
   const badgeParts = [profile.professionalRole, profile.city].filter(Boolean);
   const serviceCounter = `${String(safeServiceIdx + 1).padStart(2, "0")} / ${String(
     pinnedServices.length,
   ).padStart(2, "0")}`;
 
-  // Shared unconditional 1:1 scroll engine for #servicios and #proceso (runs even under reduced motion).
+  // 1:1 scroll engine for the single signature pinned showcase (#servicios).
   useEffect(() => {
     let rafId = 0;
 
@@ -429,7 +413,6 @@ export function HomeExperience({
       const isDesktop = window.innerWidth >= 1024;
       if (!isDesktop) return;
 
-      // 1. Pinned 4-service showcase (#servicios)
       const servicesTrack = servicesTrackRef.current;
       if (servicesTrack && pinnedServices.length > 0) {
         const rect = servicesTrack.getBoundingClientRect();
@@ -446,42 +429,16 @@ export function HomeExperience({
         if (servicesPctRef.current) {
           servicesPctRef.current.textContent = `${Math.round(p * 100)}%`;
         }
-        servicesVinesRef.current?.update(p);
 
-        const nextIdx = Math.min(
-          pinnedServices.length - 1,
-          Math.floor(p * pinnedServices.length),
-        );
-        if (nextIdx !== activeServiceIdxRef.current) {
-          activeServiceIdxRef.current = nextIdx;
-          setActiveServiceIdx(nextIdx);
-        }
-      }
-
-      // 2. Pinned 3-act clinical process (#proceso)
-      const processTrack = processTrackRef.current;
-      if (processTrack) {
-        const rect = processTrack.getBoundingClientRect();
-        const scrollable = Math.max(1, rect.height - window.innerHeight);
-        const p = clamp01(-rect.top / scrollable);
-
-        processTrack.style.setProperty("--p", p.toFixed(4));
-        if (processRailRef.current) {
-          processRailRef.current.style.transform = `scaleY(${Math.max(0.04, p)})`;
-        }
-        if (processBarRef.current) {
-          processBarRef.current.style.transform = `scaleX(${Math.max(0.03, p)})`;
-        }
-        if (processPctRef.current) {
-          processPctRef.current.textContent = `${Math.round(p * 100)}%`;
-        }
-        processVinesRef.current?.update(p);
-
-        const nextAct: 0 | 1 | 2 = p < 0.33 ? 0 : p < 0.66 ? 1 : 2;
-        processTrack.dataset.act = String(nextAct);
-        if (nextAct !== activeActRef.current) {
-          activeActRef.current = nextAct;
-          setActiveAct(nextAct);
+        if (performance.now() >= programScrollUntilRef.current) {
+          const nextIdx = Math.min(
+            pinnedServices.length - 1,
+            Math.floor(p * pinnedServices.length),
+          );
+          if (nextIdx !== activeServiceIdxRef.current) {
+            activeServiceIdxRef.current = nextIdx;
+            setActiveServiceIdx(nextIdx);
+          }
         }
       }
     };
@@ -504,6 +461,44 @@ export function HomeExperience({
       }
     };
   }, [pinnedServices.length]);
+
+  // Passive IntersectionObserver for the non-pinned editorial process chapters (#proceso).
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!root || typeof IntersectionObserver === "undefined") return;
+
+    const cards = Array.from(
+      root.querySelectorAll<HTMLElement>("[data-process-step]"),
+    );
+    if (cards.length === 0) return;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const visible = entries
+          .filter((entry) => entry.isIntersecting)
+          .sort((a, b) => b.intersectionRatio - a.intersectionRatio);
+
+        if (visible.length > 0) {
+          const rawIdx = Number(
+            (visible[0].target as HTMLElement).dataset.processStep,
+          );
+          if (rawIdx === 0 || rawIdx === 1 || rawIdx === 2) {
+            setActiveAct(rawIdx);
+          }
+        }
+      },
+      {
+        rootMargin: "-22% 0px -45% 0px",
+        threshold: [0.15, 0.35, 0.6],
+      },
+    );
+
+    cards.forEach((card) => observer.observe(card));
+
+    return () => {
+      observer.disconnect();
+    };
+  }, []);
 
   // GSAP scroll reveals & scrubs (non-pinning).
   useEffect(() => {
@@ -690,6 +685,9 @@ export function HomeExperience({
     const clampedIdx = Math.max(0, Math.min(count - 1, index));
     const track = servicesTrackRef.current;
 
+    activeServiceIdxRef.current = clampedIdx;
+    setActiveServiceIdx(clampedIdx);
+
     if (track && count > 1 && window.innerWidth >= 1024) {
       const rect = track.getBoundingClientRect();
       const trackTop = window.scrollY + rect.top;
@@ -699,50 +697,52 @@ export function HomeExperience({
       const prefersReduced =
         window.matchMedia &&
         window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      if (!prefersReduced) {
+        programScrollUntilRef.current = performance.now() + 480;
+      }
       window.scrollTo({
         top: targetY,
         behavior: prefersReduced ? "auto" : "smooth",
       });
-      return;
+    }
+  };
+
+  const handleServiceTabKeyDown = (
+    event: KeyboardEvent<HTMLButtonElement>,
+    currentIndex: number,
+  ) => {
+    const count = pinnedServices.length;
+    if (count <= 1) return;
+
+    let nextIndex: number | null = null;
+    if (event.key === "ArrowRight") {
+      nextIndex = (currentIndex + 1) % count;
+    } else if (event.key === "ArrowLeft") {
+      nextIndex = (currentIndex - 1 + count) % count;
+    } else if (event.key === "Home") {
+      nextIndex = 0;
+    } else if (event.key === "End") {
+      nextIndex = count - 1;
     }
 
-    activeServiceIdxRef.current = clampedIdx;
-    setActiveServiceIdx(clampedIdx);
+    if (nextIndex === null) return;
+    event.preventDefault();
+    serviceTabRefs.current[nextIndex]?.focus();
+    handleSelectService(nextIndex);
   };
 
   const handleSelectAct = (index: 0 | 1 | 2) => {
     const act = PROCESS_ACTS[index];
-    const track = processTrackRef.current;
-
-    if (track && window.innerWidth >= 1024) {
-      const rect = track.getBoundingClientRect();
-      const trackTop = window.scrollY + rect.top;
-      const scrollable = Math.max(1, rect.height - window.innerHeight);
-      const targetY = trackTop + act.targetProgress * scrollable;
-      const prefersReduced =
-        window.matchMedia &&
-        window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-      window.scrollTo({
-        top: targetY,
-        behavior: prefersReduced ? "auto" : "smooth",
-      });
-      return;
-    }
-
-    activeActRef.current = index;
     setActiveAct(index);
-    if (processTrackRef.current) {
-      processTrackRef.current.dataset.act = String(index);
-    }
-    if (processBarRef.current) {
-      processBarRef.current.style.transform = `scaleX(${Math.max(
-        0.03,
-        act.targetProgress,
-      )})`;
-    }
-    if (processPctRef.current) {
-      processPctRef.current.textContent = `${Math.round(act.targetProgress * 100)}%`;
-    }
+    const target = document.getElementById(act.id);
+    if (!target) return;
+    const prefersReduced =
+      window.matchMedia &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    target.scrollIntoView({
+      behavior: prefersReduced ? "auto" : "smooth",
+      block: "start",
+    });
   };
 
   return (
@@ -875,13 +875,13 @@ export function HomeExperience({
         </Container>
       </section>
 
-      {/* 2. Pinned 4-Service Therapy Showcase (CSS position: sticky on desktop) */}
+      {/* 2. THE ONE Signature Pinned Showcase: Services (CSS position: sticky on desktop) */}
       <section
         id="servicios"
         ref={servicesTrackRef}
         className={cn(
           "relative scroll-mt-20 border-t border-ink/10 bg-mist/45",
-          pinnedServices.length > 1 && "lg:h-[290vh]",
+          pinnedServices.length > 1 && "lg:h-[235vh]",
         )}
       >
         {pinnedServices.length === 0 ? (
@@ -908,12 +908,10 @@ export function HomeExperience({
               className={cn(
                 "hidden lg:flex lg:items-center lg:overflow-hidden",
                 pinnedServices.length > 1
-                  ? "lg:sticky lg:top-0 lg:h-screen"
+                  ? "lg:sticky lg:top-0 lg:h-screen lg:pt-20"
                   : "lg:py-20",
               )}
             >
-              <PinnedStageVines ref={servicesVinesRef} variant="services" />
-
               <Container className={cn("relative z-10", HOME_CONTAINER_CLS)}>
                 <div className="flex items-end justify-between gap-6 border-b border-ink/10 pb-4">
                   <div className="min-w-0">
@@ -938,10 +936,10 @@ export function HomeExperience({
                 </div>
 
                 {/* Interactive service pill selector */}
-                <div className="mt-5">
+                <div className="mt-4">
                   <div
                     role="tablist"
-                    aria-label="Servicios destacados"
+                    aria-label="Especialidades terapéuticas"
                     className="rv-no-scrollbar inline-flex max-w-full items-center gap-1.5 overflow-x-auto rounded-full border border-ink/10 bg-white/80 p-1"
                   >
                     {pinnedServices.map((svc, idx) => {
@@ -949,12 +947,19 @@ export function HomeExperience({
                       return (
                         <button
                           key={svc.id}
+                          id={`servicio-tab-${idx}`}
+                          ref={(el) => {
+                            serviceTabRefs.current[idx] = el;
+                          }}
                           type="button"
                           role="tab"
                           aria-selected={isActive}
+                          aria-controls="servicio-panel-activo"
+                          tabIndex={isActive ? 0 : -1}
                           onClick={() => handleSelectService(idx)}
+                          onKeyDown={(event) => handleServiceTabKeyDown(event, idx)}
                           className={cn(
-                            "shrink-0 cursor-pointer whitespace-nowrap rounded-full px-4 py-1.5 text-sm font-medium transition-colors duration-200",
+                            "min-h-11 shrink-0 cursor-pointer whitespace-nowrap rounded-full px-4 py-2.5 text-sm font-medium transition-colors duration-200",
                             isActive
                               ? "bg-ink text-sand"
                               : "text-ink-soft hover:text-ink",
@@ -968,9 +973,14 @@ export function HomeExperience({
                 </div>
 
                 {/* Main 12-col split */}
-                <div className="mt-6 grid items-center gap-8 lg:grid-cols-12 xl:gap-12">
+                <div className="mt-5 grid items-center gap-8 lg:grid-cols-12 xl:gap-12">
                   {/* Left active service preview */}
-                  <div className="relative min-w-0 pl-6 lg:col-span-5">
+                  <div
+                    id="servicio-panel-activo"
+                    role="tabpanel"
+                    aria-labelledby={`servicio-tab-${safeServiceIdx}`}
+                    className="relative min-w-0 pl-6 lg:col-span-5"
+                  >
                     <span
                       aria-hidden="true"
                       className="absolute bottom-1 left-0 top-1 block w-[2px] bg-ink/12"
@@ -1037,7 +1047,7 @@ export function HomeExperience({
                           )}
                           <Link
                             href={`/servicios/${activeService.slug}`}
-                            className="text-sm font-medium text-sage underline decoration-sage/40 underline-offset-4 hover:text-sage-dark hover:decoration-sage"
+                            className="inline-flex min-h-11 items-center text-sm font-medium text-sage underline decoration-sage/40 underline-offset-4 hover:text-sage-dark hover:decoration-sage"
                           >
                             Ver detalles
                           </Link>
@@ -1057,10 +1067,10 @@ export function HomeExperience({
                               key={svc.id}
                               aria-hidden={!isActive}
                               className={cn(
-                                "absolute inset-0 transition-all duration-700 ease-out",
+                                "absolute inset-0 transition-[transform,opacity] duration-700 ease-out",
                                 isActive
                                   ? "scale-100 opacity-100"
-                                  : "pointer-events-none scale-[1.05] opacity-0",
+                                  : "pointer-events-none scale-[1.04] opacity-0",
                               )}
                             >
                               {svc.imageUrl ? (
@@ -1298,277 +1308,11 @@ export function HomeExperience({
         </div>
       ) : null}
 
-      {/* 3. Pinned 3-Act Clinical Process (CSS position: sticky, theme-matched real clinical photography) */}
+      {/* 3. Fluid Breathing Interlude: Consultorio (restores native scroll after #servicios) */}
       <section
-        id="proceso"
-        ref={processTrackRef}
-        data-act={activeAct}
-        className="rv-process-ground relative h-auto scroll-mt-20 border-t border-ink/10 lg:h-[235vh]"
+        id="espacio"
+        className="scroll-mt-20 border-t border-ink/10 bg-sand py-14 sm:py-20"
       >
-        <div className="py-16 sm:py-20 lg:sticky lg:top-0 lg:flex lg:h-screen lg:items-center lg:overflow-hidden lg:py-0">
-          <PinnedStageVines ref={processVinesRef} variant="process" />
-
-          <Container className={cn("relative z-10", HOME_CONTAINER_CLS)}>
-            <div className="grid items-center gap-8 lg:grid-cols-12 lg:gap-12">
-              {/* Left narrative column */}
-              <div className="min-w-0 lg:col-span-5">
-                <div className="flex items-baseline justify-between gap-4 border-b border-ink/12 pb-4">
-                  <h2 className="font-display text-3xl font-semibold leading-tight tracking-[-0.028em] text-ink sm:text-4xl">
-                    Cómo trabajamos
-                  </h2>
-                  <span className="shrink-0 font-mono text-sm font-medium text-sage tabular-nums">
-                    {currentAct.indexLabel} / 03
-                  </span>
-                </div>
-
-                {/* Interactive act pills */}
-                <div className="mt-5 flex flex-wrap gap-2">
-                  {PROCESS_ACTS.map((act, idx) => {
-                    const actIndex = idx as 0 | 1 | 2;
-                    const isActive = activeAct === actIndex;
-                    return (
-                      <button
-                        key={act.indexLabel}
-                        type="button"
-                        onClick={() => handleSelectAct(actIndex)}
-                        aria-current={isActive ? "step" : undefined}
-                        className={cn(
-                          "cursor-pointer rounded-full border px-3.5 py-1.5 font-mono text-xs font-medium tabular-nums transition-colors duration-300",
-                          isActive
-                            ? "border-ink bg-ink text-sand"
-                            : "border-ink/12 bg-white/80 text-ink-soft hover:border-ink/35 hover:text-ink",
-                        )}
-                      >
-                        {act.indexLabel} {act.shortLabel}
-                      </button>
-                    );
-                  })}
-                </div>
-
-                {/* Desktop single-act showcase with vertical continuous progress rail */}
-                <div className="relative mt-7 hidden lg:block lg:pl-7">
-                  <span
-                    aria-hidden="true"
-                    className="absolute bottom-1 left-0 top-1 block w-[2px] bg-ink/12"
-                  >
-                    <span
-                      ref={processRailRef}
-                      className="block h-full w-full origin-top bg-terracotta will-change-transform"
-                      style={{ transform: "scaleY(0.04)" }}
-                    />
-                  </span>
-
-                  <div key={currentAct.indexLabel} className="rv-sticky-stage">
-                    <p className="font-mono text-xs text-sage tabular-nums">
-                      Paso {currentAct.indexLabel} · {currentAct.phaseCaption}
-                    </p>
-                    <h3 className="mt-2 font-display text-3xl font-semibold leading-snug tracking-[-0.025em] text-ink">
-                      {currentAct.title}
-                    </h3>
-                    <p className="mt-3.5 text-base leading-relaxed text-ink-soft">
-                      {currentAct.body}
-                    </p>
-
-                    <ul className="mt-6 space-y-3">
-                      {currentAct.points.map((point, pointIdx) => (
-                        <li
-                          key={pointIdx}
-                          className="flex items-start gap-3 text-sm leading-relaxed text-ink"
-                        >
-                          <span
-                            aria-hidden="true"
-                            className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-sage"
-                          />
-                          <span>{point}</span>
-                        </li>
-                      ))}
-                    </ul>
-
-                    {activeAct === 2 ? (
-                      <div className="mt-8">
-                        {primaryCtaExternal ? (
-                          <a
-                            href={primaryCtaHref}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="btn inline-flex min-h-11 items-center justify-center rounded-full bg-sage px-6 py-3 text-sm font-semibold text-white no-underline transition-colors duration-150 hover:bg-sage-dark"
-                          >
-                            Agendar primera sesión
-                          </a>
-                        ) : (
-                          <Link
-                            href={primaryCtaHref}
-                            className="btn inline-flex min-h-11 items-center justify-center rounded-full bg-sage px-6 py-3 text-sm font-semibold text-white no-underline transition-colors duration-150 hover:bg-sage-dark"
-                          >
-                            Agendar primera sesión
-                          </Link>
-                        )}
-                      </div>
-                    ) : null}
-                  </div>
-                </div>
-
-                {/* Mobile stacked acts with inline real clinical photos */}
-                <div className="mt-7 space-y-6 lg:hidden">
-                  {PROCESS_ACTS.map((act, idx) => {
-                    const actIndex = idx as 0 | 1 | 2;
-                    return (
-                      <article
-                        key={act.indexLabel}
-                        className="rv-card-showcase overflow-hidden"
-                      >
-                        <div className="p-3 pb-0">
-                          <div className="relative aspect-[16/10] w-full overflow-hidden rounded-[20px] bg-mist">
-                            <img
-                              src={actPhotos[actIndex]}
-                              alt={act.phaseCaption}
-                              className="h-full w-full object-cover"
-                            />
-                          </div>
-                        </div>
-                        <div className="p-5 sm:p-6">
-                          <p className="font-mono text-xs text-sage tabular-nums">
-                            {act.indexLabel} · {act.phaseCaption}
-                          </p>
-                          <h3 className="mt-1.5 font-display text-xl font-semibold leading-snug text-ink">
-                            {act.title}
-                          </h3>
-                          <p className="mt-2 text-sm leading-relaxed text-ink-soft">
-                            {act.body}
-                          </p>
-                          <ul className="mt-4 space-y-2">
-                            {act.points.map((pt, ptIdx) => (
-                              <li
-                                key={ptIdx}
-                                className="flex items-start gap-2.5 text-xs leading-relaxed text-ink"
-                              >
-                                <span
-                                  aria-hidden="true"
-                                  className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-sage"
-                                />
-                                <span>{pt}</span>
-                              </li>
-                            ))}
-                          </ul>
-                          <div className="mt-4 border-t border-ink/10 pt-4">
-                            <p className="text-xs font-semibold text-ink">
-                              {act.cardTitle}
-                            </p>
-                            <div className="mt-2 flex flex-wrap gap-1.5">
-                              {act.chips.map((chip) => (
-                                <span
-                                  key={chip}
-                                  className="rounded-full bg-mist px-2.5 py-1 text-xs font-medium text-ink"
-                                >
-                                  {chip}
-                                </span>
-                              ))}
-                            </div>
-                          </div>
-                          {actIndex === 2 ? (
-                            <div className="mt-5">
-                              {primaryCtaExternal ? (
-                                <a
-                                  href={primaryCtaHref}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  className="btn inline-flex min-h-11 items-center justify-center rounded-full bg-sage px-5 py-2.5 text-sm font-semibold text-white no-underline transition-colors duration-150 hover:bg-sage-dark"
-                                >
-                                  Agendar primera sesión
-                                </a>
-                              ) : (
-                                <Link
-                                  href={primaryCtaHref}
-                                  className="btn inline-flex min-h-11 items-center justify-center rounded-full bg-sage px-5 py-2.5 text-sm font-semibold text-white no-underline transition-colors duration-150 hover:bg-sage-dark"
-                                >
-                                  Agendar primera sesión
-                                </Link>
-                              )}
-                            </div>
-                          ) : null}
-                        </div>
-                      </article>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* Right Theme-Matched Clinical Story Frame (Desktop) */}
-              <div className="hidden min-w-0 lg:col-span-7 lg:block">
-                <div className="overflow-hidden rounded-[28px] border border-ink/10 bg-white shadow-[0_22px_56px_-28px_rgba(28,36,32,0.16)]">
-                  <div className="relative aspect-[16/10] w-full overflow-hidden bg-mist">
-                    {PROCESS_ACTS.map((act, idx) => {
-                      const actIndex = idx as 0 | 1 | 2;
-                      const isActive = activeAct === actIndex;
-                      return (
-                        <div
-                          key={act.indexLabel}
-                          aria-hidden={!isActive}
-                          className={cn(
-                            "absolute inset-0 transition-all duration-700 ease-out",
-                            isActive
-                              ? "scale-100 opacity-100"
-                              : "pointer-events-none scale-[1.05] opacity-0",
-                          )}
-                        >
-                          <img
-                            src={actPhotos[actIndex]}
-                            alt={act.phaseCaption}
-                            className="h-full w-full object-cover"
-                          />
-                          <div
-                            aria-hidden="true"
-                            className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#1c2420]/35 via-transparent to-transparent"
-                          />
-                          <div className="absolute bottom-4 left-4 right-4 max-w-md rounded-2xl border border-ink/10 bg-sand p-4 shadow-md sm:bottom-5 sm:left-5 sm:right-auto">
-                            <p className="font-mono text-xs text-sage">
-                              {act.indexLabel} · {act.cardTitle}
-                            </p>
-                            <div className="mt-2.5 flex flex-wrap gap-1.5">
-                              {act.chips.map((chip) => (
-                                <span
-                                  key={chip}
-                                  className="rounded-full border border-ink/10 bg-white px-2.5 py-1 text-xs font-medium text-ink"
-                                >
-                                  {chip}
-                                </span>
-                              ))}
-                            </div>
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-
-                  <div className="border-t border-ink/10 bg-white/95 px-6 py-4">
-                    <div className="flex items-center justify-between gap-4 text-xs">
-                      <span className="font-medium text-ink">
-                        {currentAct.phaseCaption}
-                      </span>
-                      <span
-                        ref={processPctRef}
-                        className="font-mono text-sage tabular-nums"
-                      >
-                        {Math.round(currentAct.targetProgress * 100)}%
-                      </span>
-                    </div>
-                    <div className="mt-2.5 h-[2px] w-full overflow-hidden rounded-full bg-ink/12">
-                      <span
-                        ref={processBarRef}
-                        className="block h-full w-full origin-left bg-terracotta will-change-transform"
-                        style={{ transform: "scaleX(0.03)" }}
-                      />
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </Container>
-        </div>
-      </section>
-
-      {/* 4. Scrubbed Inset-to-Wide Clinic Space Reveal */}
-      <section id="espacio" className="scroll-mt-20 border-t border-ink/10 bg-sand py-14 sm:py-20">
         <Container className={HOME_CONTAINER_CLS}>
           <figure className="m-0">
             <div
@@ -1599,6 +1343,129 @@ export function HomeExperience({
               </figcaption>
             </div>
           </figure>
+        </Container>
+      </section>
+
+      {/* 4. Fluid Non-Pinned Clinical Process (editorial photo-chapters layout) */}
+      <section
+        id="proceso"
+        className="scroll-mt-20 border-t border-ink/10 bg-sand py-20 sm:py-28"
+      >
+        <Container className={HOME_CONTAINER_CLS}>
+          <div className="grid gap-10 lg:grid-cols-12 lg:gap-14">
+            {/* Left calm sticky anchor */}
+            <div className="min-w-0 lg:sticky lg:top-28 lg:col-span-4 lg:self-start">
+              <p className="font-mono text-xs text-sage">Cómo trabajamos</p>
+              <h2 className="mt-2.5 font-display text-3xl font-semibold leading-[1.12] tracking-[-0.028em] text-ink sm:text-[2.35rem]">
+                Un proceso claro, pensado para tu ritmo
+              </h2>
+              <p className="mt-4 max-w-[34ch] text-base leading-relaxed text-ink-soft">
+                Acompañamiento paso a paso, con objetivos realistas y espacio para avanzar sin prisas.
+              </p>
+
+              <nav
+                aria-label="Pasos del proceso terapéutico"
+                className="mt-8 space-y-1"
+              >
+                {PROCESS_ACTS.map((act, idx) => {
+                  const actIndex = idx as 0 | 1 | 2;
+                  const isActive = activeAct === actIndex;
+                  return (
+                    <button
+                      key={act.id}
+                      type="button"
+                      onClick={() => handleSelectAct(actIndex)}
+                      aria-current={isActive ? "step" : undefined}
+                      className={cn(
+                        "flex min-h-11 w-full cursor-pointer items-center gap-3 border-l-2 py-2.5 pl-4 pr-3 text-left text-sm transition-colors duration-200",
+                        isActive
+                          ? "border-sage font-semibold text-ink"
+                          : "border-ink/12 font-medium text-ink-soft hover:border-ink/35 hover:text-ink",
+                      )}
+                    >
+                      <span className="font-mono text-xs text-sage tabular-nums">
+                        {act.indexLabel}
+                      </span>
+                      <span>{act.shortLabel}</span>
+                    </button>
+                  );
+                })}
+              </nav>
+
+              <div className="mt-8">
+                {primaryCtaExternal ? (
+                  <a
+                    href={primaryCtaHref}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="btn inline-flex min-h-11 items-center justify-center rounded-full bg-sage px-6 py-3 text-sm font-semibold text-white no-underline transition-colors duration-150 hover:bg-sage-dark"
+                  >
+                    Agendar primera sesión
+                  </a>
+                ) : (
+                  <Link
+                    href={primaryCtaHref}
+                    className="btn inline-flex min-h-11 items-center justify-center rounded-full bg-sage px-6 py-3 text-sm font-semibold text-white no-underline transition-colors duration-150 hover:bg-sage-dark"
+                  >
+                    Agendar primera sesión
+                  </Link>
+                )}
+              </div>
+            </div>
+
+            {/* Right flowing editorial chapter cards */}
+            <div className="min-w-0 space-y-8 sm:space-y-10 lg:col-span-8">
+              {PROCESS_ACTS.map((act, idx) => {
+                const actIndex = idx as 0 | 1 | 2;
+                return (
+                  <article
+                    key={act.id}
+                    id={act.id}
+                    data-process-step={actIndex}
+                    data-reveal-card
+                    className="rv-card-showcase scroll-mt-28 overflow-hidden"
+                  >
+                    <div className="p-3 pb-0">
+                      <div className="relative aspect-[16/10] w-full overflow-hidden rounded-[20px] bg-mist">
+                        <img
+                          src={actPhotos[actIndex]}
+                          alt={act.alt}
+                          className="h-full w-full object-cover"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="p-6 sm:p-8">
+                      <p className="font-mono text-xs text-sage tabular-nums">
+                        {act.eyebrow}
+                      </p>
+                      <h3 className="mt-2 font-display text-2xl font-semibold leading-snug tracking-[-0.024em] text-ink sm:text-[1.75rem]">
+                        {act.title}
+                      </h3>
+                      <p className="mt-3 max-w-[60ch] text-base leading-relaxed text-ink-soft">
+                        {act.body}
+                      </p>
+
+                      <ul className="mt-6 divide-y divide-ink/10 border-t border-ink/10">
+                        {act.points.map((point, pointIdx) => (
+                          <li
+                            key={pointIdx}
+                            className="flex items-start gap-3 py-3 text-sm leading-relaxed text-ink"
+                          >
+                            <Icon
+                              name="check"
+                              className="mt-0.5 h-4 w-4 shrink-0 text-sage"
+                            />
+                            <span>{point}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          </div>
         </Container>
       </section>
 

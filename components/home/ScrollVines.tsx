@@ -1,27 +1,30 @@
 "use client";
 
-import React, {
-  forwardRef,
-  useCallback,
-  useEffect,
-  useImperativeHandle,
-  useMemo,
-  useRef,
-} from "react";
+import React, { useEffect, useMemo, useRef } from "react";
 
 /* -------------------------------------------------------------------------- */
-/*  CSS token palette (adapts automatically to light & html.dark themes)      */
+/*  Light direction: upper-left                                               */
+/*  Every gradient, stem crown highlight, leaf rim, and drop shadow follows   */
+/*  the same upper-left key light using strictly the project CSS variables.   */
 /* -------------------------------------------------------------------------- */
 
-const VINE_STEM = "var(--rv-vine-stem, #4d6e5d)";
-const VINE_LEAF = "var(--rv-vine-leaf, #6e8f7c)";
-const VINE_LEAF_SOFT = "var(--rv-vine-leaf-soft, #8ba896)";
-const VINE_BUD = "var(--rv-vine-bud, #c97e5b)";
+const VINE_STEM_DARK = "var(--rv-vine-stem-dark, #334a3e)";
+const VINE_STEM = "var(--rv-vine-stem, #4c6b5b)";
+const VINE_STEM_LIGHT = "var(--rv-vine-stem-light, #7c9b89)";
+const VINE_LEAF_DARK = "var(--rv-vine-leaf-dark, #3f5d4e)";
+const VINE_LEAF_MID = "var(--rv-vine-leaf-mid, #5e826e)";
+const VINE_LEAF_LIGHT = "var(--rv-vine-leaf-light, #8eaf9b)";
+const VINE_VEIN = "var(--rv-vine-vein, rgba(248, 244, 238, 0.42))";
+const VINE_BUD = "var(--rv-vine-bud, #c97d5a)";
+const VINE_BUD_LIGHT = "var(--rv-vine-bud-light, #e4a585)";
+const VINE_SHADOW = "var(--rv-vine-shadow, rgba(28, 36, 32, 0.14))";
 
-const INITIAL_PROGRESS = 0.08;
+const INITIAL_PROGRESS = 0.09;
+const VIEWBOX_W = 132;
+const VIEWBOX_H = 960;
 
 /* -------------------------------------------------------------------------- */
-/*  Math & cubic Bezier spline utilities                                      */
+/*  Math & arc-length cubic Bezier spline utilities                           */
 /* -------------------------------------------------------------------------- */
 
 interface Point {
@@ -57,6 +60,10 @@ function clamp01(value: number): number {
 function easeOutCubic(t: number): number {
   const inv = 1 - t;
   return 1 - inv * inv * inv;
+}
+
+function fmt(n: number): string {
+  return n.toFixed(2);
 }
 
 function evalCubic(seg: CubicSegment, t: number): Point {
@@ -95,17 +102,7 @@ function evalCubicTangent(seg: CubicSegment, t: number): Point {
   };
 }
 
-function fmt(n: number): string {
-  return n.toFixed(2);
-}
-
-/**
- * Builds both an SVG path string and an arc-length-parameterized sample table
- * from the exact same cubic Bezier segments so every leaf, bud, and tendril
- * anchors flush onto its parent stem and activates at the exact moment the
- * growing stroke tip passes it.
- */
-function buildSpline(segments: CubicSegment[], stepsPerSeg = 36): SampledSpline {
+function buildSpline(segments: CubicSegment[], stepsPerSeg = 40): SampledSpline {
   if (segments.length === 0) {
     return { d: "", samples: [] };
   }
@@ -165,11 +162,8 @@ function sampleAtFraction(spline: SampledSpline, fraction: number): SampledPoint
   let hi = samples.length - 1;
   while (lo + 1 < hi) {
     const mid = (lo + hi) >> 1;
-    if (samples[mid].fraction <= f) {
-      lo = mid;
-    } else {
-      hi = mid;
-    }
+    if (samples[mid].fraction <= f) lo = mid;
+    else hi = mid;
   }
 
   const a = samples[lo];
@@ -177,7 +171,6 @@ function sampleAtFraction(spline: SampledSpline, fraction: number): SampledPoint
   const span = b.fraction - a.fraction || 1;
   const localT = (f - a.fraction) / span;
 
-  // Shortest angular interpolation so angles never wrap wildly past +-180deg.
   let deltaAngle = b.angleDeg - a.angleDeg;
   if (deltaAngle > 180) deltaAngle -= 360;
   if (deltaAngle < -180) deltaAngle += 360;
@@ -191,22 +184,39 @@ function sampleAtFraction(spline: SampledSpline, fraction: number): SampledPoint
 }
 
 /* -------------------------------------------------------------------------- */
-/*  Botanical geometry builders (local coordinates rooted at stem node 0,0)   */
+/*  Botanical element types                                                   */
 /* -------------------------------------------------------------------------- */
 
-type LeafShape = "lanceolate" | "almond" | "slender";
+type BranchDir = "left" | "right";
+type GradTone = "A" | "B" | "dark";
+type LeafKind = "heartleaf" | "ivy" | "eucalyptus";
 
 interface LeafSpec {
   stem: "primary" | "secondary";
-  at: number; // arc-length fraction along parent stem
-  side: -1 | 1; // which side of the stem tangent the leaf branches toward
-  tilt: number; // degrees off stem forward tangent (e.g. 38..66)
+  at: number; // arc-length fraction [0..1], strictly top -> bottom
+  dir: BranchDir;
+  /** Target angle relative to downward vertical (+90°): small = steep down, large = wide out */
+  spreadDeg: number;
+  kind: LeafKind;
   length: number;
   width: number;
-  curve: number; // subtle asymmetric blade bow
-  shape: LeafShape;
-  soft?: boolean;
-  /** Optional explicit activation threshold override. */
+  curve: number;
+  tone: GradTone;
+  layer: "back" | "front";
+  opacity?: number;
+  threshold?: number;
+  span?: number;
+}
+
+interface SprigSpec {
+  stem: "primary" | "secondary";
+  at: number;
+  dir: BranchDir;
+  spreadDeg: number;
+  twigLen: number;
+  leafScale: number;
+  curve: number;
+  layer: "back" | "front";
   threshold?: number;
   span?: number;
 }
@@ -214,52 +224,80 @@ interface LeafSpec {
 interface BudSpec {
   stem: "primary" | "secondary";
   at: number;
-  side: -1 | 1;
-  tilt: number;
+  dir: BranchDir;
+  spreadDeg: number;
   size: number;
   threshold?: number;
   span?: number;
 }
 
 interface TendrilSpec {
-  at: number; // arc-length fraction along primary stem
-  side: -1 | 1;
-  tilt: number;
+  at: number;
+  dir: BranchDir;
+  spreadDeg: number;
   reach: number;
   curlRadius: number;
-  curlDir: -1 | 1;
+  curlSign: -1 | 1;
   threshold: number;
   span: number;
 }
 
-interface ResolvedLeaf {
+interface BladeShapePaths {
+  bladeD: string;
+  litRimD: string;
+  darkRimD: string;
+  midribD: string;
+  veinsD: string[];
+}
+
+interface ResolvedLeaf extends BladeShapePaths {
   x: number;
   y: number;
   angleDeg: number;
-  side: -1 | 1;
+  settleSign: -1 | 1;
   threshold: number;
   span: number;
   petioleD: string;
-  bladeD: string;
-  midribD: string;
-  veinsD: string[];
-  fill: string;
-  fillOpacity: number;
-  groupOpacity: number;
+  tone: GradTone;
+  layer: "back" | "front";
+  targetOpacity: number;
+}
+
+interface ResolvedSprigLeaf extends BladeShapePaths {
+  x: number;
+  y: number;
+  angleDeg: number;
+  tone: GradTone;
+}
+
+interface ResolvedSprig {
+  x: number;
+  y: number;
+  angleDeg: number;
+  settleSign: -1 | 1;
+  threshold: number;
+  span: number;
+  twigD: string;
+  layer: "back" | "front";
+  targetOpacity: number;
+  blades: ResolvedSprigLeaf[];
 }
 
 interface ResolvedBud {
   x: number;
   y: number;
   angleDeg: number;
-  side: -1 | 1;
+  settleSign: -1 | 1;
   threshold: number;
   span: number;
   pedicelD: string;
   budD: string;
   sepalsD: string;
   highlightD: string;
-  size: number;
+  shadeArcD: string;
+  calyxX: number;
+  calyxY: number;
+  calyxR: number;
 }
 
 interface ResolvedTendril {
@@ -271,15 +309,7 @@ interface ResolvedTendril {
   span: number;
 }
 
-interface ResolvedStem {
-  d: string;
-  strokeWidth: number;
-  opacity: number;
-  start: number;
-  end: number;
-}
-
-interface ResolvedNodeDot {
+interface ResolvedNode {
   x: number;
   y: number;
   r: number;
@@ -287,217 +317,397 @@ interface ResolvedNodeDot {
 }
 
 interface BotanicalSideData {
-  primaryStem: ResolvedStem;
-  secondaryStem: ResolvedStem;
+  primaryD: string;
+  primaryWidth: number;
+  secondaryD: string;
+  secondaryWidth: number;
+  secondaryStart: number;
+  secondaryEnd: number;
   tendrils: ResolvedTendril[];
-  leaves: ResolvedLeaf[];
+  backLeaves: ResolvedLeaf[];
+  frontLeaves: ResolvedLeaf[];
+  backSprigs: ResolvedSprig[];
+  frontSprigs: ResolvedSprig[];
   buds: ResolvedBud[];
-  nodes: ResolvedNodeDot[];
+  nodes: ResolvedNode[];
 }
 
-function buildLeafGeometry(spec: LeafSpec): {
-  petioleD: string;
-  bladeD: string;
-  midribD: string;
-  veinsD: string[];
-} {
-  const L = spec.length;
-  const W = spec.width;
-  const pet = Math.max(3.2, Math.min(7.5, L * 0.2));
-  const c = spec.curve;
+/* -------------------------------------------------------------------------- */
+/*  Direction helper (consistent downward-flowing hanging angles)             */
+/* -------------------------------------------------------------------------- */
 
-  const x0 = pet;
-  const y0 = c * 0.22;
-  const tipX = pet + L;
-  const tipY = c;
+function branchAngle(tangentDeg: number, dir: BranchDir, spreadDeg: number): number {
+  // Blend the stem tangent softly with true downward (+90°) so leaves always
+  // drape naturally downward even across curved S-bends.
+  const blendedDown = 90 + (tangentDeg - 90) * 0.34;
+  return dir === "left" ? blendedDown + spreadDeg : blendedDown - spreadDeg;
+}
 
-  // Shape profile factors control widest belly & tip taper.
-  const bellyAt =
-    spec.shape === "almond" ? 0.36 : spec.shape === "slender" ? 0.3 : 0.38;
-  const shoulderAt =
-    spec.shape === "almond" ? 0.72 : spec.shape === "slender" ? 0.66 : 0.7;
-  const topScale =
-    spec.shape === "almond" ? 1.06 : spec.shape === "slender" ? 0.96 : 1.0;
-  const botScale =
-    spec.shape === "almond" ? 0.98 : spec.shape === "slender" ? 0.92 : 0.94;
+/* -------------------------------------------------------------------------- */
+/*  Silhouette builders (local coords rooted at attachment node 0,0)          */
+/* -------------------------------------------------------------------------- */
 
-  const pTop1X = x0 + L * (bellyAt - 0.14);
-  const pTop1Y = y0 - W * topScale + c * 0.18;
-  const pTop2X = x0 + L * shoulderAt;
-  const pTop2Y = y0 - W * 0.56 * topScale + c * 0.68;
+function buildHeartleaf(
+  startX: number,
+  startY: number,
+  L: number,
+  W: number,
+  curve: number
+): BladeShapePaths {
+  const x0 = startX;
+  const y0 = startY;
+  const tipX = x0 + L;
+  const tipY = y0 + curve;
 
-  const pBot1X = x0 + L * shoulderAt;
-  const pBot1Y = y0 + W * 0.54 * botScale + c * 0.68;
-  const pBot2X = x0 + L * (bellyAt - 0.12);
-  const pBot2Y = y0 + W * botScale + c * 0.24;
+  // Authentic notched cordate philodendron base lobes tapering to a gentle drip-tip
+  const notchX = x0 + L * 0.08;
+  const topLobeX = x0 - L * 0.14;
+  const topLobeY = y0 - W * 0.72 + curve * 0.1;
+  const topBellyX = x0 + L * 0.32;
+  const topBellyY = y0 - W * 1.12 + curve * 0.24;
+  const topTipCtrlX = x0 + L * 0.78;
+  const topTipCtrlY = y0 - W * 0.44 + curve * 0.74;
 
-  const petioleD = `M 0 0 Q ${fmt(pet * 0.5)} ${fmt(y0 * 0.3)}, ${fmt(x0)} ${fmt(y0)}`;
+  const botTipCtrlX = x0 + L * 0.76;
+  const botTipCtrlY = y0 + W * 0.46 + curve * 0.76;
+  const botBellyX = x0 + L * 0.31;
+  const botBellyY = y0 + W * 1.06 + curve * 0.26;
+  const botLobeX = x0 - L * 0.12;
+  const botLobeY = y0 + W * 0.68 + curve * 0.14;
+
   const bladeD = [
-    `M ${fmt(x0)} ${fmt(y0)}`,
-    `C ${fmt(pTop1X)} ${fmt(pTop1Y)}, ${fmt(pTop2X)} ${fmt(pTop2Y)}, ${fmt(tipX)} ${fmt(tipY)}`,
-    `C ${fmt(pBot1X)} ${fmt(pBot1Y)}, ${fmt(pBot2X)} ${fmt(pBot2Y)}, ${fmt(x0)} ${fmt(y0)}`,
+    `M ${fmt(notchX)} ${fmt(y0)}`,
+    `C ${fmt(topLobeX)} ${fmt(topLobeY)}, ${fmt(topBellyX)} ${fmt(topBellyY)}, ${fmt(topTipCtrlX)} ${fmt(topTipCtrlY)}`,
+    `Q ${fmt(x0 + L * 0.92)} ${fmt(y0 - W * 0.12 + curve * 0.92)}, ${fmt(tipX)} ${fmt(tipY)}`,
+    `Q ${fmt(x0 + L * 0.91)} ${fmt(y0 + W * 0.14 + curve * 0.94)}, ${fmt(botTipCtrlX)} ${fmt(botTipCtrlY)}`,
+    `C ${fmt(botBellyX)} ${fmt(botBellyY)}, ${fmt(botLobeX)} ${fmt(botLobeY)}, ${fmt(notchX)} ${fmt(y0)}`,
     "Z",
   ].join(" ");
 
-  const midribEndX = x0 + L * 0.87;
-  const midribEndY = y0 + (tipY - y0) * 0.88;
-  const midribD = `M ${fmt(x0 * 0.95)} ${fmt(y0)} Q ${fmt(x0 + L * 0.44)} ${fmt(y0 + c * 0.44)}, ${fmt(midribEndX)} ${fmt(midribEndY)}`;
+  const litRimD = `M ${fmt(x0 + L * 0.05)} ${fmt(y0 - W * 0.42)} C ${fmt(x0 + L * 0.3)} ${fmt(y0 - W * 0.96 + curve * 0.2)}, ${fmt(x0 + L * 0.66)} ${fmt(y0 - W * 0.56 + curve * 0.58)}, ${fmt(x0 + L * 0.89)} ${fmt(y0 - W * 0.08 + curve * 0.86)}`;
+  const darkRimD = `M ${fmt(x0 + L * 0.1)} ${fmt(y0 + W * 0.52)} C ${fmt(x0 + L * 0.36)} ${fmt(y0 + W * 0.96 + curve * 0.26)}, ${fmt(x0 + L * 0.72)} ${fmt(y0 + W * 0.48 + curve * 0.7)}, ${fmt(tipX - L * 0.04)} ${fmt(tipY + curve * 0.02)}`;
 
-  // Add subtle lateral herbarium veins on medium/larger blades.
+  const midribD = `M ${fmt(notchX - L * 0.02)} ${fmt(y0)} Q ${fmt(x0 + L * 0.48)} ${fmt(y0 + curve * 0.42)}, ${fmt(x0 + L * 0.92)} ${fmt(y0 + curve * 0.91)}`;
+
+  // 3 pairs of delicate arcuate lateral veins
+  const veinFracs = [0.28, 0.5, 0.71];
+  const veinSpans = [0.66, 0.58, 0.38];
   const veinsD: string[] = [];
-  if (L >= 19) {
-    const v1BaseX = x0 + L * 0.28;
-    const v1BaseY = y0 + c * 0.24;
-    veinsD.push(
-      `M ${fmt(v1BaseX)} ${fmt(v1BaseY)} Q ${fmt(v1BaseX + L * 0.11)} ${fmt(v1BaseY - W * 0.34)}, ${fmt(v1BaseX + L * 0.19)} ${fmt(v1BaseY - W * 0.48)}`
-    );
-    veinsD.push(
-      `M ${fmt(v1BaseX + L * 0.04)} ${fmt(v1BaseY)} Q ${fmt(v1BaseX + L * 0.15)} ${fmt(v1BaseY + W * 0.3)}, ${fmt(v1BaseX + L * 0.22)} ${fmt(v1BaseY + W * 0.42)}`
-    );
-  }
-  if (L >= 26) {
-    const v2BaseX = x0 + L * 0.54;
-    const v2BaseY = y0 + c * 0.52;
-    veinsD.push(
-      `M ${fmt(v2BaseX)} ${fmt(v2BaseY)} Q ${fmt(v2BaseX + L * 0.08)} ${fmt(v2BaseY - W * 0.25)}, ${fmt(v2BaseX + L * 0.15)} ${fmt(v2BaseY - W * 0.34)}`
-    );
-    veinsD.push(
-      `M ${fmt(v2BaseX + L * 0.02)} ${fmt(v2BaseY)} Q ${fmt(v2BaseX + L * 0.1)} ${fmt(v2BaseY + W * 0.22)}, ${fmt(v2BaseX + L * 0.16)} ${fmt(v2BaseY + W * 0.29)}`
-    );
-  }
 
-  return { petioleD, bladeD, midribD, veinsD };
+  veinFracs.forEach((vf, idx) => {
+    const bx = x0 + L * vf;
+    const by = y0 + curve * (vf * 0.88);
+    const span = W * veinSpans[idx];
+    const adv = L * (0.19 - idx * 0.03);
+    veinsD.push(
+      `M ${fmt(bx)} ${fmt(by)} Q ${fmt(bx + adv * 0.55)} ${fmt(by - span * 0.66)}, ${fmt(bx + adv)} ${fmt(by - span)}`
+    );
+    veinsD.push(
+      `M ${fmt(bx + 0.3)} ${fmt(by + 0.1)} Q ${fmt(bx + adv * 0.58)} ${fmt(by + span * 0.62)}, ${fmt(bx + adv * 0.96)} ${fmt(by + span * 0.94)}`
+    );
+  });
+
+  return { bladeD, litRimD, darkRimD, midribD, veinsD };
 }
 
-function buildBudGeometry(size: number): {
-  pedicelD: string;
-  budD: string;
-  sepalsD: string;
-  highlightD: string;
-} {
-  const ped = size * 1.15;
-  const rW = size * 0.56;
-  const bL = size * 1.55;
+function buildEucalyptusBlade(
+  startX: number,
+  startY: number,
+  L: number,
+  W: number,
+  curve: number
+): BladeShapePaths {
+  const x0 = startX;
+  const y0 = startY;
+  const tipX = x0 + L;
+  const tipY = y0 + curve;
 
-  const pedicelD = `M 0 0 Q ${fmt(ped * 0.5)} ${fmt(-size * 0.12)}, ${fmt(ped)} 0`;
+  const bladeD = [
+    `M ${fmt(x0)} ${fmt(y0)}`,
+    `C ${fmt(x0 + L * 0.24)} ${fmt(y0 - W * 1.12 + curve * 0.18)}, ${fmt(x0 + L * 0.68)} ${fmt(y0 - W * 0.78 + curve * 0.68)}, ${fmt(tipX)} ${fmt(tipY)}`,
+    `C ${fmt(x0 + L * 0.66)} ${fmt(y0 + W * 0.76 + curve * 0.7)}, ${fmt(x0 + L * 0.22)} ${fmt(y0 + W * 1.06 + curve * 0.22)}, ${fmt(x0)} ${fmt(y0)}`,
+    "Z",
+  ].join(" ");
+
+  const litRimD = `M ${fmt(x0 + L * 0.12)} ${fmt(y0 - W * 0.44)} Q ${fmt(x0 + L * 0.44)} ${fmt(y0 - W * 0.8 + curve * 0.36)}, ${fmt(x0 + L * 0.84)} ${fmt(y0 - W * 0.16 + curve * 0.82)}`;
+  const darkRimD = `M ${fmt(x0 + L * 0.18)} ${fmt(y0 + W * 0.48)} Q ${fmt(x0 + L * 0.48)} ${fmt(y0 + W * 0.74 + curve * 0.48)}, ${fmt(x0 + L * 0.88)} ${fmt(y0 + W * 0.14 + curve * 0.86)}`;
+  const midribD = `M ${fmt(x0 + L * 0.04)} ${fmt(y0)} Q ${fmt(x0 + L * 0.48)} ${fmt(y0 + curve * 0.44)}, ${fmt(x0 + L * 0.9)} ${fmt(y0 + curve * 0.9)}`;
+
+  const veinsD: string[] = [];
+  if (L >= 11.5) {
+    const bx = x0 + L * 0.36;
+    const by = y0 + curve * 0.32;
+    veinsD.push(`M ${fmt(bx)} ${fmt(by)} Q ${fmt(bx + L * 0.11)} ${fmt(by - W * 0.36)}, ${fmt(bx + L * 0.2)} ${fmt(by - W * 0.52)}`);
+    veinsD.push(`M ${fmt(bx)} ${fmt(by)} Q ${fmt(bx + L * 0.1)} ${fmt(by + W * 0.34)}, ${fmt(bx + L * 0.18)} ${fmt(by + W * 0.48)}`);
+  }
+
+  return { bladeD, litRimD, darkRimD, midribD, veinsD };
+}
+
+function buildIvyLeaf(
+  startX: number,
+  startY: number,
+  L: number,
+  W: number,
+  curve: number
+): BladeShapePaths {
+  const x0 = startX;
+  const y0 = startY;
+  const tipX = x0 + L;
+  const tipY = y0 + curve;
+
+  // Softly 3-lobed organic climbing ivy silhouette
+  const topSideTipX = x0 + L * 0.36;
+  const topSideTipY = y0 - W * 1.18 + curve * 0.2;
+  const topSinusX = x0 + L * 0.56;
+  const topSinusY = y0 - W * 0.5 + curve * 0.46;
+
+  const botSideTipX = x0 + L * 0.34;
+  const botSideTipY = y0 + W * 1.12 + curve * 0.22;
+  const botSinusX = x0 + L * 0.55;
+  const botSinusY = y0 + W * 0.46 + curve * 0.48;
+
+  const bladeD = [
+    `M ${fmt(x0)} ${fmt(y0)}`,
+    `C ${fmt(x0 + L * 0.04)} ${fmt(y0 - W * 0.85)}, ${fmt(x0 + L * 0.22)} ${fmt(y0 - W * 1.12)}, ${fmt(topSideTipX)} ${fmt(topSideTipY)}`,
+    `Q ${fmt(x0 + L * 0.44)} ${fmt(y0 - W * 0.72 + curve * 0.32)}, ${fmt(topSinusX)} ${fmt(topSinusY)}`,
+    `Q ${fmt(x0 + L * 0.78)} ${fmt(y0 - W * 0.36 + curve * 0.68)}, ${fmt(tipX)} ${fmt(tipY)}`,
+    `Q ${fmt(x0 + L * 0.76)} ${fmt(y0 + W * 0.34 + curve * 0.7)}, ${fmt(botSinusX)} ${fmt(botSinusY)}`,
+    `Q ${fmt(x0 + L * 0.42)} ${fmt(y0 + W * 0.7 + curve * 0.34)}, ${fmt(botSideTipX)} ${fmt(botSideTipY)}`,
+    `C ${fmt(x0 + L * 0.2)} ${fmt(y0 + W * 1.06)}, ${fmt(x0 + L * 0.03)} ${fmt(y0 + W * 0.8)}, ${fmt(x0)} ${fmt(y0)}`,
+    "Z",
+  ].join(" ");
+
+  const litRimD = `M ${fmt(x0 + L * 0.14)} ${fmt(y0 - W * 0.62)} Q ${fmt(x0 + L * 0.26)} ${fmt(y0 - W * 0.98)}, ${fmt(topSideTipX)} ${fmt(topSideTipY + 0.5)}`;
+  const darkRimD = `M ${fmt(botSinusX)} ${fmt(botSinusY)} Q ${fmt(x0 + L * 0.76)} ${fmt(y0 + W * 0.32 + curve * 0.68)}, ${fmt(tipX - 0.5)} ${fmt(tipY + 0.2)}`;
+
+  // Classic palmate 3-vein ivy pattern
+  const midribD = `M ${fmt(x0 + 0.4)} ${fmt(y0)} Q ${fmt(x0 + L * 0.45)} ${fmt(y0 + curve * 0.42)}, ${fmt(x0 + L * 0.84)} ${fmt(y0 + curve * 0.84)}`;
+  const veinsD = [
+    `M ${fmt(x0 + L * 0.12)} ${fmt(y0)} Q ${fmt(x0 + L * 0.22)} ${fmt(y0 - W * 0.48)}, ${fmt(topSideTipX - L * 0.06)} ${fmt(topSideTipY + W * 0.24)}`,
+    `M ${fmt(x0 + L * 0.12)} ${fmt(y0)} Q ${fmt(x0 + L * 0.2)} ${fmt(y0 + W * 0.46)}, ${fmt(botSideTipX - L * 0.05)} ${fmt(botSideTipY - W * 0.24)}`,
+  ];
+
+  return { bladeD, litRimD, darkRimD, midribD, veinsD };
+}
+
+function buildLeafPetiole(petLen: number, curve: number): string {
+  return `M 0 0 Q ${fmt(petLen * 0.52)} ${fmt(curve * 0.06)}, ${fmt(petLen)} ${fmt(curve * 0.16)}`;
+}
+
+function buildSprig(spec: SprigSpec): { twigD: string; blades: ResolvedSprigLeaf[] } {
+  const L = spec.twigLen;
+  const c = spec.curve;
+  const s = spec.leafScale;
+
+  const twigD = `M 0 0 Q ${fmt(L * 0.52)} ${fmt(c * 0.4)}, ${fmt(L)} ${fmt(c)}`;
+
+  const blades: ResolvedSprigLeaf[] = [];
+  const p1 = { x: L * 0.36, y: c * 0.26 };
+  const p2 = { x: L * 0.72, y: c * 0.64 };
+  const pEnd = { x: L, y: c };
+
+  const pair1Top = buildEucalyptusBlade(0, 0, 10.6 * s, 3.0 * s, -0.9 * s);
+  const pair1Bot = buildEucalyptusBlade(0, 0, 9.8 * s, 2.8 * s, 0.8 * s);
+  const pair2Top = buildEucalyptusBlade(0, 0, 9.6 * s, 2.7 * s, -0.7 * s);
+  const pair2Bot = buildEucalyptusBlade(0, 0, 9.2 * s, 2.6 * s, 0.7 * s);
+  const tipBlade = buildEucalyptusBlade(0, 0, 10.8 * s, 2.8 * s, c * 0.12);
+
+  blades.push(
+    { ...pair1Top, x: p1.x, y: p1.y, angleDeg: -42, tone: "B" },
+    { ...pair1Bot, x: p1.x, y: p1.y, angleDeg: 40, tone: "A" },
+    { ...pair2Top, x: p2.x, y: p2.y, angleDeg: -34, tone: "B" },
+    { ...pair2Bot, x: p2.x, y: p2.y, angleDeg: 36, tone: "B" },
+    { ...tipBlade, x: pEnd.x, y: pEnd.y, angleDeg: 0, tone: "B" }
+  );
+
+  return { twigD, blades };
+}
+
+function buildBud(size: number): Omit<
+  ResolvedBud,
+  "x" | "y" | "angleDeg" | "settleSign" | "threshold" | "span"
+> {
+  const ped = size * 1.1;
+  const rW = size * 0.62;
+  const bL = size * 1.62;
+
+  const pedicelD = `M 0 0 Q ${fmt(ped * 0.54)} ${fmt(-size * 0.14)}, ${fmt(ped)} 0`;
   const budD = [
     `M ${fmt(ped)} 0`,
-    `C ${fmt(ped + bL * 0.18)} ${fmt(-rW * 1.1)}, ${fmt(ped + bL * 0.72)} ${fmt(-rW * 0.92)}, ${fmt(ped + bL)} 0`,
-    `C ${fmt(ped + bL * 0.72)} ${fmt(rW * 0.92)}, ${fmt(ped + bL * 0.18)} ${fmt(rW * 1.1)}, ${fmt(ped)} 0`,
+    `C ${fmt(ped + bL * 0.18)} ${fmt(-rW * 1.16)}, ${fmt(ped + bL * 0.7)} ${fmt(-rW * 0.92)}, ${fmt(ped + bL)} 0`,
+    `C ${fmt(ped + bL * 0.7)} ${fmt(rW * 0.92)}, ${fmt(ped + bL * 0.18)} ${fmt(rW * 1.16)}, ${fmt(ped)} 0`,
     "Z",
   ].join(" ");
 
   const sepalsD = [
-    `M ${fmt(ped - size * 0.08)} 0 Q ${fmt(ped + bL * 0.26)} ${fmt(-rW * 1.2)}, ${fmt(ped + bL * 0.42)} ${fmt(-rW * 0.62)}`,
-    `M ${fmt(ped - size * 0.08)} 0 Q ${fmt(ped + bL * 0.26)} ${fmt(rW * 1.2)}, ${fmt(ped + bL * 0.42)} ${fmt(rW * 0.62)}`,
+    `M ${fmt(ped - size * 0.08)} 0 Q ${fmt(ped + bL * 0.28)} ${fmt(-rW * 1.24)}, ${fmt(ped + bL * 0.46)} ${fmt(-rW * 0.66)}`,
+    `M ${fmt(ped - size * 0.08)} 0 Q ${fmt(ped + bL * 0.28)} ${fmt(rW * 1.24)}, ${fmt(ped + bL * 0.46)} ${fmt(rW * 0.66)}`,
+    `M ${fmt(ped - size * 0.04)} 0 Q ${fmt(ped + bL * 0.2)} ${fmt(-rW * 0.18)}, ${fmt(ped + bL * 0.36)} 0`,
   ].join(" ");
 
-  const highlightD = `M ${fmt(ped + bL * 0.28)} ${fmt(-rW * 0.24)} Q ${fmt(ped + bL * 0.58)} ${fmt(-rW * 0.34)}, ${fmt(ped + bL * 0.78)} ${fmt(-rW * 0.1)}`;
+  const highlightD = `M ${fmt(ped + bL * 0.24)} ${fmt(-rW * 0.32)} Q ${fmt(ped + bL * 0.54)} ${fmt(-rW * 0.48)}, ${fmt(ped + bL * 0.78)} ${fmt(-rW * 0.16)}`;
+  const shadeArcD = `M ${fmt(ped + bL * 0.24)} ${fmt(rW * 0.46)} Q ${fmt(ped + bL * 0.56)} ${fmt(rW * 0.62)}, ${fmt(ped + bL * 0.84)} ${fmt(rW * 0.18)}`;
 
-  return { pedicelD, budD, sepalsD, highlightD };
+  return {
+    pedicelD,
+    budD,
+    sepalsD,
+    highlightD,
+    shadeArcD,
+    calyxX: ped,
+    calyxY: 0,
+    calyxR: size * 0.24,
+  };
 }
 
-/**
- * Generates an organic spiral tendril rooted flush at (0, 0) heading outward
- * along +x before curling gracefully into a fine 1.3-turn botanical coil.
- */
-function buildTendrilPath(
-  reach: number,
-  curlRadius: number,
-  curlDir: -1 | 1
-): string {
-  const s1x = reach * 0.48;
-  const s1y = -curlDir * reach * 0.16;
-  const s2x = reach * 0.85;
-  const s2y = curlDir * reach * 0.08;
+function buildTendrilPath(reach: number, curlRadius: number, curlSign: -1 | 1): string {
+  const s1x = reach * 0.44;
+  const s1y = -curlSign * reach * 0.15;
+  const s2x = reach * 0.84;
+  const s2y = curlSign * reach * 0.1;
   const startCurlX = reach;
-  const startCurlY = curlDir * curlRadius * 0.15;
+  const startCurlY = curlSign * curlRadius * 0.14;
 
-  const cx = startCurlX + curlRadius * 0.32;
-  const cy = startCurlY + curlDir * curlRadius * 0.95;
+  const cx = startCurlX + curlRadius * 0.22;
+  const cy = startCurlY + curlSign * curlRadius * 0.96;
 
-  const points: string[] = [
-    `M 0 0`,
+  const parts: string[] = [
+    "M 0 0",
     `C ${fmt(s1x)} ${fmt(s1y)}, ${fmt(s2x)} ${fmt(s2y)}, ${fmt(startCurlX)} ${fmt(startCurlY)}`,
   ];
 
-  // Spiral segments curling smoothly inward toward (cx, cy).
-  const totalTheta = Math.PI * 2.55;
+  const totalTheta = Math.PI * 2.65;
   const baseAngle = Math.atan2(startCurlY - cy, startCurlX - cx);
   const startRadius = Math.hypot(startCurlX - cx, startCurlY - cy);
-  const steps = 16;
+  const steps = 18;
 
   for (let i = 1; i <= steps; i += 1) {
     const t = i / steps;
-    const angle = baseAngle + curlDir * totalTheta * t;
-    const r = startRadius * (1 - 0.74 * t);
-    const px = cx + Math.cos(angle) * r;
-    const py = cy + Math.sin(angle) * r;
-    points.push(`L ${fmt(px)} ${fmt(py)}`);
+    const angle = baseAngle + curlSign * totalTheta * t;
+    const r = startRadius * (1 - 0.76 * t);
+    parts.push(`L ${fmt(cx + Math.cos(angle) * r)} ${fmt(cy + Math.sin(angle) * r)}`);
   }
 
-  return points.join(" ");
+  return parts.join(" ");
 }
+
+/* -------------------------------------------------------------------------- */
+/*  Side resolver                                                             */
+/* -------------------------------------------------------------------------- */
 
 function resolveSide(input: {
   primarySegments: CubicSegment[];
   secondarySegments: CubicSegment[];
   primaryWidth: number;
-  primaryOpacity: number;
   secondaryWidth: number;
-  secondaryOpacity: number;
-  secondaryStart?: number;
-  secondaryEnd?: number;
+  secondaryStart: number;
+  secondaryEnd: number;
   tendrils: TendrilSpec[];
   leaves: LeafSpec[];
+  sprigs: SprigSpec[];
   buds: BudSpec[];
 }): BotanicalSideData {
   const primary = buildSpline(input.primarySegments);
   const secondary = buildSpline(input.secondarySegments);
-  const secStart = input.secondaryStart ?? 0.03;
-  const secEnd = input.secondaryEnd ?? 0.96;
+  const secSpan = input.secondaryEnd - input.secondaryStart;
 
-  const leaves: ResolvedLeaf[] = input.leaves.map((spec) => {
+  const backLeaves: ResolvedLeaf[] = [];
+  const frontLeaves: ResolvedLeaf[] = [];
+
+  for (const spec of input.leaves) {
     const spline = spec.stem === "primary" ? primary : secondary;
     const node = sampleAtFraction(spline, spec.at);
-    const geom = buildLeafGeometry(spec);
-    const stemGlobalThreshold =
+    const petLen =
+      spec.kind === "heartleaf"
+        ? Math.max(3.4, Math.min(5.8, spec.length * 0.24))
+        : spec.kind === "ivy"
+          ? Math.max(2.6, Math.min(4.6, spec.length * 0.26))
+          : Math.max(2.4, Math.min(4.2, spec.length * 0.2));
+
+    const startY = spec.curve * 0.16;
+    const shape =
+      spec.kind === "heartleaf"
+        ? buildHeartleaf(petLen, startY, spec.length, spec.width, spec.curve)
+        : spec.kind === "ivy"
+          ? buildIvyLeaf(petLen, startY, spec.length, spec.width, spec.curve)
+          : buildEucalyptusBlade(petLen, startY, spec.length, spec.width, spec.curve);
+
+    const stemThreshold =
       spec.stem === "primary"
         ? node.fraction
-        : secStart + node.fraction * (secEnd - secStart);
+        : input.secondaryStart + node.fraction * secSpan;
 
-    return {
+    const span = spec.span ?? 0.095;
+    const threshold = clamp01(spec.threshold ?? Math.min(0.99 - span, Math.max(0.02, stemThreshold - 0.015)));
+
+    const resolved: ResolvedLeaf = {
       x: node.x,
       y: node.y,
-      angleDeg: node.angleDeg + spec.side * spec.tilt,
-      side: spec.side,
-      threshold: clamp01(spec.threshold ?? stemGlobalThreshold - 0.015),
-      span: spec.span ?? 0.11,
-      ...geom,
-      fill: spec.soft ? VINE_LEAF_SOFT : VINE_LEAF,
-      fillOpacity: spec.soft ? 0.52 : 0.62,
-      groupOpacity: spec.soft ? 0.56 : 0.64,
+      angleDeg: branchAngle(node.angleDeg, spec.dir, spec.spreadDeg),
+      settleSign: spec.dir === "left" ? 1 : -1,
+      threshold,
+      span,
+      petioleD: buildLeafPetiole(petLen, spec.curve),
+      tone: spec.tone,
+      layer: spec.layer,
+      targetOpacity:
+        spec.opacity ?? (spec.layer === "back" ? 0.52 : spec.kind === "heartleaf" ? 0.84 : 0.78),
+      ...shape,
     };
-  });
+
+    if (spec.layer === "back") backLeaves.push(resolved);
+    else frontLeaves.push(resolved);
+  }
+
+  const backSprigs: ResolvedSprig[] = [];
+  const frontSprigs: ResolvedSprig[] = [];
+
+  for (const spec of input.sprigs) {
+    const spline = spec.stem === "primary" ? primary : secondary;
+    const node = sampleAtFraction(spline, spec.at);
+    const stemThreshold =
+      spec.stem === "primary"
+        ? node.fraction
+        : input.secondaryStart + node.fraction * secSpan;
+    const span = spec.span ?? 0.11;
+    const threshold = clamp01(spec.threshold ?? Math.min(0.99 - span, Math.max(0.04, stemThreshold - 0.01)));
+    const { twigD, blades } = buildSprig(spec);
+
+    const resolved: ResolvedSprig = {
+      x: node.x,
+      y: node.y,
+      angleDeg: branchAngle(node.angleDeg, spec.dir, spec.spreadDeg),
+      settleSign: spec.dir === "left" ? 1 : -1,
+      threshold,
+      span,
+      twigD,
+      layer: spec.layer,
+      targetOpacity: spec.layer === "back" ? 0.54 : 0.82,
+      blades,
+    };
+
+    if (spec.layer === "back") backSprigs.push(resolved);
+    else frontSprigs.push(resolved);
+  }
 
   const buds: ResolvedBud[] = input.buds.map((spec) => {
     const spline = spec.stem === "primary" ? primary : secondary;
     const node = sampleAtFraction(spline, spec.at);
-    const geom = buildBudGeometry(spec.size);
-    const stemGlobalThreshold =
+    const stemThreshold =
       spec.stem === "primary"
         ? node.fraction
-        : secStart + node.fraction * (secEnd - secStart);
-
+        : input.secondaryStart + node.fraction * secSpan;
+    const span = spec.span ?? 0.085;
+    const threshold = clamp01(spec.threshold ?? Math.min(0.99 - span, stemThreshold));
     return {
       x: node.x,
       y: node.y,
-      angleDeg: node.angleDeg + spec.side * spec.tilt,
-      side: spec.side,
-      threshold: clamp01(spec.threshold ?? stemGlobalThreshold),
-      span: spec.span ?? 0.09,
-      size: spec.size,
-      ...geom,
+      angleDeg: branchAngle(node.angleDeg, spec.dir, spec.spreadDeg),
+      settleSign: spec.dir === "left" ? 1 : -1,
+      threshold,
+      span,
+      ...buildBud(spec.size),
     };
   });
 
@@ -506,40 +716,210 @@ function resolveSide(input: {
     return {
       x: node.x,
       y: node.y,
-      angleDeg: node.angleDeg + spec.side * spec.tilt,
-      d: buildTendrilPath(spec.reach, spec.curlRadius, spec.curlDir),
+      angleDeg: branchAngle(node.angleDeg, spec.dir, spec.spreadDeg),
+      d: buildTendrilPath(spec.reach, spec.curlRadius, spec.curlSign),
       threshold: spec.threshold,
       span: spec.span,
     };
   });
 
-  const nodes: ResolvedNodeDot[] = tendrils.map((tendril) => ({
-    x: tendril.x,
-    y: tendril.y,
-    r: 1.55,
-    threshold: Math.max(0.02, tendril.threshold - 0.01),
-  }));
+  const nodes: ResolvedNode[] = [
+    ...tendrils.map((t) => ({ x: t.x, y: t.y, r: 1.5, threshold: Math.max(0.02, t.threshold - 0.01) })),
+    ...frontSprigs.map((s) => ({ x: s.x, y: s.y, r: 1.4, threshold: Math.max(0.02, s.threshold - 0.01) })),
+  ];
 
   return {
-    primaryStem: {
-      d: primary.d,
-      strokeWidth: input.primaryWidth,
-      opacity: input.primaryOpacity,
-      start: 0,
-      end: 1,
-    },
-    secondaryStem: {
-      d: secondary.d,
-      strokeWidth: input.secondaryWidth,
-      opacity: input.secondaryOpacity,
-      start: secStart,
-      end: secEnd,
-    },
+    primaryD: primary.d,
+    primaryWidth: input.primaryWidth,
+    secondaryD: secondary.d,
+    secondaryWidth: input.secondaryWidth,
+    secondaryStart: input.secondaryStart,
+    secondaryEnd: input.secondaryEnd,
     tendrils,
-    leaves,
+    backLeaves,
+    frontLeaves,
+    backSprigs,
+    frontSprigs,
     buds,
     nodes,
   };
+}
+
+/* -------------------------------------------------------------------------- */
+/*  Asymmetric botanical compositions (strictly top y=-10 -> bottom y=970)    */
+/*  Left strictly inside x ∈ [6, 64] | Right strictly inside x ∈ [68, 126]    */
+/* -------------------------------------------------------------------------- */
+
+function createLeftVine(): BotanicalSideData {
+  // Primary climbing stem weaving smoothly inside x ∈ [19, 44]
+  const primarySegments: CubicSegment[] = [
+    { p0: { x: 24, y: -10 }, p1: { x: 18, y: 74 }, p2: { x: 45, y: 122 }, p3: { x: 40, y: 204 } },
+    { p0: { x: 40, y: 204 }, p1: { x: 35, y: 282 }, p2: { x: 18, y: 320 }, p3: { x: 22, y: 402 } },
+    { p0: { x: 22, y: 402 }, p1: { x: 26, y: 482 }, p2: { x: 46, y: 524 }, p3: { x: 41, y: 604 } },
+    { p0: { x: 41, y: 604 }, p1: { x: 36, y: 684 }, p2: { x: 19, y: 726 }, p3: { x: 24, y: 804 } },
+    { p0: { x: 24, y: 804 }, p1: { x: 29, y: 874 }, p2: { x: 43, y: 922 }, p3: { x: 34, y: 970 } },
+  ];
+
+  // Thinner asymmetric companion runner weaving behind primary
+  const secondarySegments: CubicSegment[] = [
+    { p0: { x: 37, y: -10 }, p1: { x: 44, y: 78 }, p2: { x: 21, y: 158 }, p3: { x: 27, y: 248 } },
+    { p0: { x: 27, y: 248 }, p1: { x: 33, y: 332 }, p2: { x: 48, y: 396 }, p3: { x: 40, y: 486 } },
+    { p0: { x: 40, y: 486 }, p1: { x: 32, y: 568 }, p2: { x: 20, y: 634 }, p3: { x: 29, y: 722 } },
+    { p0: { x: 29, y: 722 }, p1: { x: 38, y: 804 }, p2: { x: 46, y: 878 }, p3: { x: 40, y: 970 } },
+  ];
+
+  // 6 curling spiral tendrils staggered top -> bottom (t ∈ [0.14..0.88])
+  const tendrils: TendrilSpec[] = [
+    { at: 0.15, dir: "right", spreadDeg: 44, reach: 15, curlRadius: 5.5, curlSign: 1, threshold: 0.14, span: 0.11 },
+    { at: 0.29, dir: "left", spreadDeg: 48, reach: 14, curlRadius: 5.2, curlSign: -1, threshold: 0.28, span: 0.11 },
+    { at: 0.44, dir: "right", spreadDeg: 42, reach: 14, curlRadius: 5.4, curlSign: 1, threshold: 0.43, span: 0.11 },
+    { at: 0.59, dir: "right", spreadDeg: 46, reach: 15, curlRadius: 5.6, curlSign: -1, threshold: 0.58, span: 0.11 },
+    { at: 0.74, dir: "left", spreadDeg: 44, reach: 14, curlRadius: 5.2, curlSign: 1, threshold: 0.73, span: 0.11 },
+    { at: 0.87, dir: "right", spreadDeg: 38, reach: 14, curlRadius: 5.0, curlSign: 1, threshold: 0.86, span: 0.1 },
+  ];
+
+  // Layered leaves: hero heartleaves, young eucalyptus blades, and 3-lobed ivy sprouts
+  const leaves: LeafSpec[] = [
+    // Hero corner initial sprout (visible right at scrollY = 0!)
+    { stem: "primary", at: 0.036, dir: "right", spreadDeg: 40, kind: "heartleaf", length: 16.5, width: 7.4, curve: 1.4, tone: "A", layer: "front", threshold: 0.015, span: 0.072 },
+    { stem: "secondary", at: 0.056, dir: "left", spreadDeg: 38, kind: "ivy", length: 12.2, width: 5.0, curve: -1.1, tone: "B", layer: "front", threshold: 0.025, span: 0.068 },
+    { stem: "primary", at: 0.095, dir: "left", spreadDeg: 46, kind: "heartleaf", length: 15.0, width: 6.4, curve: -1.2, tone: "dark", layer: "back", threshold: 0.07, span: 0.09 },
+
+    { stem: "primary", at: 0.185, dir: "left", spreadDeg: 42, kind: "heartleaf", length: 18.0, width: 8.2, curve: -1.5, tone: "A", layer: "front" },
+    { stem: "secondary", at: 0.215, dir: "right", spreadDeg: 40, kind: "eucalyptus", length: 16.2, width: 4.8, curve: 1.2, tone: "dark", layer: "back" },
+    { stem: "primary", at: 0.255, dir: "right", spreadDeg: 46, kind: "ivy", length: 13.8, width: 5.6, curve: 1.3, tone: "B", layer: "front" },
+
+    { stem: "primary", at: 0.34, dir: "right", spreadDeg: 44, kind: "heartleaf", length: 19.2, width: 8.4, curve: 1.8, tone: "A", layer: "front" },
+    { stem: "secondary", at: 0.385, dir: "left", spreadDeg: 40, kind: "heartleaf", length: 16.0, width: 6.8, curve: -1.3, tone: "dark", layer: "back" },
+    { stem: "primary", at: 0.425, dir: "left", spreadDeg: 34, kind: "eucalyptus", length: 15.0, width: 4.4, curve: -1.1, tone: "B", layer: "front" },
+
+    { stem: "primary", at: 0.505, dir: "right", spreadDeg: 48, kind: "ivy", length: 14.2, width: 5.8, curve: 1.4, tone: "dark", layer: "back" },
+    { stem: "primary", at: 0.555, dir: "left", spreadDeg: 42, kind: "heartleaf", length: 18.8, width: 8.4, curve: -1.7, tone: "A", layer: "front" },
+    { stem: "secondary", at: 0.61, dir: "right", spreadDeg: 36, kind: "heartleaf", length: 15.5, width: 6.8, curve: 1.3, tone: "dark", layer: "back" },
+
+    { stem: "primary", at: 0.675, dir: "right", spreadDeg: 46, kind: "heartleaf", length: 19.0, width: 8.2, curve: 1.6, tone: "A", layer: "front" },
+    { stem: "primary", at: 0.725, dir: "right", spreadDeg: 32, kind: "ivy", length: 13.0, width: 5.4, curve: 1.0, tone: "B", layer: "front" },
+    { stem: "secondary", at: 0.785, dir: "left", spreadDeg: 42, kind: "eucalyptus", length: 15.4, width: 4.5, curve: -1.1, tone: "dark", layer: "back" },
+
+    { stem: "primary", at: 0.84, dir: "left", spreadDeg: 36, kind: "heartleaf", length: 17.2, width: 7.4, curve: -1.5, tone: "A", layer: "front" },
+    { stem: "secondary", at: 0.90, dir: "right", spreadDeg: 38, kind: "ivy", length: 13.2, width: 5.4, curve: 1.2, tone: "B", layer: "front", threshold: 0.88, span: 0.085 },
+    { stem: "primary", at: 0.935, dir: "left", spreadDeg: 32, kind: "heartleaf", length: 15.4, width: 6.6, curve: -1.2, tone: "dark", layer: "back", threshold: 0.90, span: 0.085 },
+  ];
+
+  // Paired eucalyptus / olive sprigs for fine multi-scale botanical branching
+  const sprigs: SprigSpec[] = [
+    { stem: "primary", at: 0.13, dir: "right", spreadDeg: 36, twigLen: 16.5, leafScale: 0.92, curve: 1.6, layer: "front" },
+    { stem: "secondary", at: 0.31, dir: "right", spreadDeg: 38, twigLen: 15.5, leafScale: 0.88, curve: 1.2, layer: "back" },
+    { stem: "primary", at: 0.475, dir: "left", spreadDeg: 38, twigLen: 16.0, leafScale: 0.9, curve: -1.4, layer: "front" },
+    { stem: "secondary", at: 0.65, dir: "left", spreadDeg: 36, twigLen: 15.0, leafScale: 0.86, curve: -1.2, layer: "back" },
+    { stem: "primary", at: 0.80, dir: "right", spreadDeg: 36, twigLen: 16.5, leafScale: 0.9, curve: 1.4, layer: "front", threshold: 0.79, span: 0.1 },
+  ];
+
+  // 5 warm terracotta buds with sage sepals
+  const buds: BudSpec[] = [
+    { stem: "primary", at: 0.19, dir: "right", spreadDeg: 28, size: 4.1 },
+    { stem: "secondary", at: 0.36, dir: "left", spreadDeg: 26, size: 4.3 },
+    { stem: "primary", at: 0.52, dir: "right", spreadDeg: 30, size: 4.2 },
+    { stem: "primary", at: 0.70, dir: "left", spreadDeg: 28, size: 4.0 },
+    { stem: "primary", at: 0.90, dir: "right", spreadDeg: 24, size: 4.1, threshold: 0.88, span: 0.085 },
+  ];
+
+  return resolveSide({
+    primarySegments,
+    secondarySegments,
+    primaryWidth: 2.05,
+    secondaryWidth: 1.15,
+    secondaryStart: 0.02,
+    secondaryEnd: 0.97,
+    tendrils,
+    leaves,
+    sprigs,
+    buds,
+  });
+}
+
+function createRightVine(): BotanicalSideData {
+  // Distinct asymmetric S-curve inside x ∈ [88, 113] (never a mirror of left!)
+  const primarySegments: CubicSegment[] = [
+    { p0: { x: 108, y: -10 }, p1: { x: 114, y: 58 }, p2: { x: 87, y: 114 }, p3: { x: 92, y: 188 } },
+    { p0: { x: 92, y: 188 }, p1: { x: 97, y: 264 }, p2: { x: 115, y: 318 }, p3: { x: 110, y: 396 } },
+    { p0: { x: 110, y: 396 }, p1: { x: 105, y: 472 }, p2: { x: 86, y: 514 }, p3: { x: 91, y: 590 } },
+    { p0: { x: 91, y: 590 }, p1: { x: 96, y: 668 }, p2: { x: 114, y: 718 }, p3: { x: 108, y: 794 } },
+    { p0: { x: 108, y: 794 }, p1: { x: 102, y: 864 }, p2: { x: 90, y: 918 }, p3: { x: 98, y: 970 } },
+  ];
+
+  const secondarySegments: CubicSegment[] = [
+    { p0: { x: 94, y: -10 }, p1: { x: 88, y: 84 }, p2: { x: 112, y: 162 }, p3: { x: 106, y: 254 } },
+    { p0: { x: 106, y: 254 }, p1: { x: 100, y: 342 }, p2: { x: 86, y: 410 }, p3: { x: 94, y: 498 } },
+    { p0: { x: 94, y: 498 }, p1: { x: 102, y: 582 }, p2: { x: 113, y: 646 }, p3: { x: 104, y: 734 } },
+    { p0: { x: 104, y: 734 }, p1: { x: 96, y: 814 }, p2: { x: 87, y: 888 }, p3: { x: 93, y: 970 } },
+  ];
+
+  // 6 staggered curling tendrils (distinct phases & curl signs vs left)
+  const tendrils: TendrilSpec[] = [
+    { at: 0.16, dir: "left", spreadDeg: 44, reach: 15, curlRadius: 5.4, curlSign: -1, threshold: 0.15, span: 0.11 },
+    { at: 0.31, dir: "right", spreadDeg: 46, reach: 13.5, curlRadius: 5.0, curlSign: 1, threshold: 0.3, span: 0.11 },
+    { at: 0.46, dir: "left", spreadDeg: 44, reach: 14.5, curlRadius: 5.5, curlSign: -1, threshold: 0.45, span: 0.11 },
+    { at: 0.62, dir: "left", spreadDeg: 48, reach: 15, curlRadius: 5.6, curlSign: 1, threshold: 0.61, span: 0.11 },
+    { at: 0.76, dir: "right", spreadDeg: 40, reach: 13.5, curlRadius: 5.0, curlSign: -1, threshold: 0.75, span: 0.11 },
+    { at: 0.88, dir: "left", spreadDeg: 40, reach: 14.5, curlRadius: 5.2, curlSign: -1, threshold: 0.87, span: 0.095 },
+  ];
+
+  const leaves: LeafSpec[] = [
+    // Initial top-right hero sprout (visible right at scrollY = 0!)
+    { stem: "primary", at: 0.04, dir: "left", spreadDeg: 42, kind: "heartleaf", length: 16.0, width: 7.2, curve: -1.4, tone: "A", layer: "front", threshold: 0.015, span: 0.072 },
+    { stem: "secondary", at: 0.052, dir: "right", spreadDeg: 38, kind: "eucalyptus", length: 13.5, width: 4.1, curve: 1.0, tone: "B", layer: "front", threshold: 0.028, span: 0.068 },
+    { stem: "primary", at: 0.105, dir: "right", spreadDeg: 42, kind: "heartleaf", length: 14.8, width: 6.4, curve: 1.2, tone: "dark", layer: "back", threshold: 0.08, span: 0.09 },
+
+    { stem: "primary", at: 0.175, dir: "right", spreadDeg: 40, kind: "ivy", length: 13.6, width: 5.6, curve: 1.2, tone: "B", layer: "front" },
+    { stem: "secondary", at: 0.225, dir: "left", spreadDeg: 42, kind: "heartleaf", length: 17.5, width: 7.8, curve: -1.6, tone: "dark", layer: "back" },
+    { stem: "primary", at: 0.265, dir: "left", spreadDeg: 46, kind: "heartleaf", length: 18.8, width: 8.2, curve: -1.7, tone: "A", layer: "front" },
+
+    { stem: "primary", at: 0.355, dir: "left", spreadDeg: 42, kind: "ivy", length: 13.8, width: 5.6, curve: -1.2, tone: "B", layer: "front" },
+    { stem: "secondary", at: 0.405, dir: "right", spreadDeg: 38, kind: "heartleaf", length: 15.8, width: 6.8, curve: 1.3, tone: "dark", layer: "back" },
+    { stem: "primary", at: 0.445, dir: "right", spreadDeg: 36, kind: "heartleaf", length: 17.8, width: 7.8, curve: 1.5, tone: "A", layer: "front" },
+
+    { stem: "primary", at: 0.525, dir: "left", spreadDeg: 46, kind: "heartleaf", length: 19.0, width: 8.4, curve: -1.7, tone: "A", layer: "front" },
+    { stem: "secondary", at: 0.575, dir: "left", spreadDeg: 34, kind: "eucalyptus", length: 15.4, width: 4.5, curve: -1.0, tone: "dark", layer: "back" },
+    { stem: "primary", at: 0.615, dir: "right", spreadDeg: 44, kind: "ivy", length: 13.6, width: 5.5, curve: 1.2, tone: "B", layer: "front" },
+
+    { stem: "primary", at: 0.695, dir: "left", spreadDeg: 42, kind: "heartleaf", length: 18.4, width: 8.0, curve: -1.6, tone: "A", layer: "front" },
+    { stem: "secondary", at: 0.745, dir: "right", spreadDeg: 38, kind: "heartleaf", length: 15.8, width: 6.8, curve: 1.3, tone: "dark", layer: "back" },
+    { stem: "primary", at: 0.79, dir: "right", spreadDeg: 34, kind: "eucalyptus", length: 14.8, width: 4.3, curve: 1.0, tone: "B", layer: "front" },
+
+    { stem: "primary", at: 0.855, dir: "right", spreadDeg: 36, kind: "ivy", length: 13.4, width: 5.5, curve: 1.1, tone: "dark", layer: "back", threshold: 0.83, span: 0.09 },
+    { stem: "primary", at: 0.905, dir: "left", spreadDeg: 40, kind: "heartleaf", length: 17.6, width: 7.6, curve: -1.5, tone: "A", layer: "front", threshold: 0.88, span: 0.085 },
+    { stem: "secondary", at: 0.94, dir: "right", spreadDeg: 32, kind: "eucalyptus", length: 14.0, width: 4.2, curve: 0.9, tone: "B", layer: "front", threshold: 0.9, span: 0.085 },
+  ];
+
+  const sprigs: SprigSpec[] = [
+    { stem: "primary", at: 0.125, dir: "left", spreadDeg: 36, twigLen: 16.0, leafScale: 0.9, curve: -1.5, layer: "front" },
+    { stem: "secondary", at: 0.30, dir: "left", spreadDeg: 38, twigLen: 15.5, leafScale: 0.88, curve: -1.2, layer: "back" },
+    { stem: "primary", at: 0.495, dir: "right", spreadDeg: 34, twigLen: 15.5, leafScale: 0.88, curve: 1.3, layer: "front" },
+    { stem: "secondary", at: 0.665, dir: "right", spreadDeg: 36, twigLen: 15.0, leafScale: 0.86, curve: 1.2, layer: "back" },
+    { stem: "primary", at: 0.815, dir: "left", spreadDeg: 36, twigLen: 16.5, leafScale: 0.92, curve: -1.4, layer: "front", threshold: 0.8, span: 0.095 },
+  ];
+
+  const buds: BudSpec[] = [
+    { stem: "primary", at: 0.21, dir: "left", spreadDeg: 28, size: 4.2 },
+    { stem: "secondary", at: 0.375, dir: "right", spreadDeg: 26, size: 4.1 },
+    { stem: "primary", at: 0.55, dir: "left", spreadDeg: 30, size: 4.3 },
+    { stem: "primary", at: 0.725, dir: "right", spreadDeg: 28, size: 4.0 },
+    { stem: "primary", at: 0.925, dir: "left", spreadDeg: 24, size: 4.1, threshold: 0.89, span: 0.085 },
+  ];
+
+  return resolveSide({
+    primarySegments,
+    secondarySegments,
+    primaryWidth: 2.05,
+    secondaryWidth: 1.15,
+    secondaryStart: 0.02,
+    secondaryEnd: 0.97,
+    tendrils,
+    leaves,
+    sprigs,
+    buds,
+  });
 }
 
 /* -------------------------------------------------------------------------- */
@@ -547,20 +927,36 @@ function resolveSide(input: {
 /* -------------------------------------------------------------------------- */
 
 interface SideDomRefs {
-  primaryStem: SVGPathElement | null;
-  secondaryStem: SVGPathElement | null;
+  wrapper: HTMLDivElement | null;
+  primaryShadow: SVGPathElement | null;
+  primaryBase: SVGPathElement | null;
+  primaryLight: SVGPathElement | null;
+  secondaryEdge: SVGPathElement | null;
+  secondaryBase: SVGPathElement | null;
   tendrils: Array<SVGPathElement | null>;
-  leaves: Array<SVGGElement | null>;
+  tendrilShadows: Array<SVGPathElement | null>;
+  backLeaves: Array<SVGGElement | null>;
+  frontLeaves: Array<SVGGElement | null>;
+  backSprigs: Array<SVGGElement | null>;
+  frontSprigs: Array<SVGGElement | null>;
   buds: Array<SVGGElement | null>;
   nodes: Array<SVGCircleElement | null>;
 }
 
 function createEmptySideRefs(): SideDomRefs {
   return {
-    primaryStem: null,
-    secondaryStem: null,
+    wrapper: null,
+    primaryShadow: null,
+    primaryBase: null,
+    primaryLight: null,
+    secondaryEdge: null,
+    secondaryBase: null,
     tendrils: [],
-    leaves: [],
+    tendrilShadows: [],
+    backLeaves: [],
+    frontLeaves: [],
+    backSprigs: [],
+    frontSprigs: [],
     buds: [],
     nodes: [],
   };
@@ -571,857 +967,576 @@ function localProgress(p: number, start: number, span: number): number {
   return clamp01((p - start) / span);
 }
 
+function applyFoliageState(
+  el: SVGGElement | null,
+  effectiveP: number,
+  threshold: number,
+  span: number,
+  settleSign: -1 | 1,
+  targetOpacity: number,
+  maxTiltDeg = 14
+): void {
+  if (!el) return;
+  const raw = localProgress(effectiveP, threshold, span);
+  const eased = easeOutCubic(raw);
+  const scale = 0.01 + eased * 0.99;
+  const settleDeg = (1 - eased) * (maxTiltDeg * settleSign);
+  const opacity = raw <= 0 ? 0 : Math.min(1, raw * 3.1) * targetOpacity;
+  el.setAttribute("transform", `rotate(${settleDeg.toFixed(2)}) scale(${scale.toFixed(4)})`);
+  el.style.opacity = opacity.toFixed(3);
+}
+
 function applySideProgress(
   refs: SideDomRefs,
   data: BotanicalSideData,
   effectiveP: number
 ): void {
-  if (refs.primaryStem) {
-    const lp = localProgress(
-      effectiveP,
-      data.primaryStem.start,
-      data.primaryStem.end - data.primaryStem.start
-    );
-    refs.primaryStem.style.strokeDashoffset = ((1 - lp) * 100).toFixed(3);
+  if (refs.wrapper) {
+    refs.wrapper.setAttribute("data-vine-progress", effectiveP.toFixed(3));
   }
 
-  if (refs.secondaryStem) {
-    const lp = localProgress(
-      effectiveP,
-      data.secondaryStem.start,
-      data.secondaryStem.end - data.secondaryStem.start
-    );
-    refs.secondaryStem.style.strokeDashoffset = ((1 - lp) * 100).toFixed(3);
-  }
+  const primDash = ((1 - clamp01(effectiveP)) * 100).toFixed(3);
+  if (refs.primaryShadow) refs.primaryShadow.style.strokeDashoffset = primDash;
+  if (refs.primaryBase) refs.primaryBase.style.strokeDashoffset = primDash;
+  if (refs.primaryLight) refs.primaryLight.style.strokeDashoffset = primDash;
+
+  const secLp = localProgress(
+    effectiveP,
+    data.secondaryStart,
+    data.secondaryEnd - data.secondaryStart
+  );
+  const secDash = ((1 - secLp) * 100).toFixed(3);
+  if (refs.secondaryEdge) refs.secondaryEdge.style.strokeDashoffset = secDash;
+  if (refs.secondaryBase) refs.secondaryBase.style.strokeDashoffset = secDash;
 
   for (let i = 0; i < data.tendrils.length; i += 1) {
-    const el = refs.tendrils[i];
-    if (!el) continue;
     const t = data.tendrils[i];
     const lp = easeOutCubic(localProgress(effectiveP, t.threshold, t.span));
-    el.style.strokeDashoffset = ((1 - lp) * 100).toFixed(3);
+    const dash = ((1 - lp) * 100).toFixed(3);
+    const el = refs.tendrils[i];
+    const sh = refs.tendrilShadows[i];
+    if (el) el.style.strokeDashoffset = dash;
+    if (sh) sh.style.strokeDashoffset = dash;
   }
 
-  for (let i = 0; i < data.leaves.length; i += 1) {
-    const el = refs.leaves[i];
-    if (!el) continue;
-    const leaf = data.leaves[i];
-    const raw = localProgress(effectiveP, leaf.threshold, leaf.span);
-    const eased = easeOutCubic(raw);
-    const scale = 0.001 + eased * 0.999;
-    const settleAngle = (1 - eased) * (-18 * leaf.side);
-    const opacity = raw <= 0 ? 0 : Math.min(1, raw * 3.4) * leaf.groupOpacity;
-    el.setAttribute(
-      "transform",
-      `rotate(${settleAngle.toFixed(2)}) scale(${scale.toFixed(4)})`
-    );
-    el.style.opacity = opacity.toFixed(3);
+  for (let i = 0; i < data.backLeaves.length; i += 1) {
+    const leaf = data.backLeaves[i];
+    applyFoliageState(refs.backLeaves[i], effectiveP, leaf.threshold, leaf.span, leaf.settleSign, leaf.targetOpacity);
+  }
+
+  for (let i = 0; i < data.backSprigs.length; i += 1) {
+    const sprig = data.backSprigs[i];
+    applyFoliageState(refs.backSprigs[i], effectiveP, sprig.threshold, sprig.span, sprig.settleSign, sprig.targetOpacity, 12);
+  }
+
+  for (let i = 0; i < data.frontLeaves.length; i += 1) {
+    const leaf = data.frontLeaves[i];
+    applyFoliageState(refs.frontLeaves[i], effectiveP, leaf.threshold, leaf.span, leaf.settleSign, leaf.targetOpacity);
+  }
+
+  for (let i = 0; i < data.frontSprigs.length; i += 1) {
+    const sprig = data.frontSprigs[i];
+    applyFoliageState(refs.frontSprigs[i], effectiveP, sprig.threshold, sprig.span, sprig.settleSign, sprig.targetOpacity, 12);
   }
 
   for (let i = 0; i < data.buds.length; i += 1) {
-    const el = refs.buds[i];
-    if (!el) continue;
     const bud = data.buds[i];
-    const raw = localProgress(effectiveP, bud.threshold, bud.span);
-    const eased = easeOutCubic(raw);
-    const scale = 0.001 + eased * 0.999;
-    const settleAngle = (1 - eased) * (-12 * bud.side);
-    const opacity = raw <= 0 ? 0 : Math.min(1, raw * 3.8) * 0.65;
-    el.setAttribute(
-      "transform",
-      `rotate(${settleAngle.toFixed(2)}) scale(${scale.toFixed(4)})`
-    );
-    el.style.opacity = opacity.toFixed(3);
+    applyFoliageState(refs.buds[i], effectiveP, bud.threshold, bud.span, bud.settleSign, 0.92, 11);
   }
 
   for (let i = 0; i < data.nodes.length; i += 1) {
     const el = refs.nodes[i];
     if (!el) continue;
-    const node = data.nodes[i];
-    const raw = localProgress(effectiveP, node.threshold, 0.05);
-    el.style.opacity = (raw * 0.56).toFixed(3);
+    const raw = localProgress(effectiveP, data.nodes[i].threshold, 0.05);
+    el.style.opacity = (raw * 0.72).toFixed(3);
   }
 }
 
 /* -------------------------------------------------------------------------- */
-/*  Reusable SVG botanical layer renderer                                     */
+/*  SVG sub-renderers                                                         */
 /* -------------------------------------------------------------------------- */
 
+function gradUrl(prefix: string, tone: GradTone): string {
+  if (tone === "A") return `url(#${prefix}-leafGradA)`;
+  if (tone === "B") return `url(#${prefix}-leafGradB)`;
+  return `url(#${prefix}-leafGradDark)`;
+}
+
+function LeafGraphic({
+  blade,
+  prefix,
+  tone,
+}: {
+  blade: BladeShapePaths;
+  prefix: string;
+  tone: GradTone;
+}): React.JSX.Element {
+  return (
+    <>
+      <path
+        d={blade.bladeD}
+        fill={gradUrl(prefix, tone)}
+        stroke={VINE_STEM_DARK}
+        strokeWidth={tone === "dark" ? 0.5 : 0.62}
+        strokeLinejoin="round"
+        strokeOpacity={tone === "dark" ? 0.42 : 0.58}
+      />
+      <path
+        d={blade.litRimD}
+        stroke={tone === "dark" ? VINE_LEAF_LIGHT : VINE_VEIN}
+        strokeWidth={tone === "dark" ? 0.42 : 0.68}
+        strokeLinecap="round"
+        strokeOpacity={tone === "dark" ? 0.34 : 0.72}
+      />
+      <path
+        d={blade.darkRimD}
+        stroke={VINE_STEM_DARK}
+        strokeWidth={0.5}
+        strokeLinecap="round"
+        strokeOpacity={tone === "dark" ? 0.24 : 0.32}
+      />
+      <path
+        d={blade.midribD}
+        stroke={VINE_VEIN}
+        strokeWidth={0.54}
+        strokeLinecap="round"
+        strokeOpacity={tone === "dark" ? 0.45 : 0.85}
+      />
+      {blade.veinsD.map((vd, idx) => (
+        <path
+          key={idx}
+          d={vd}
+          stroke={VINE_VEIN}
+          strokeWidth={0.38}
+          strokeLinecap="round"
+          strokeOpacity={tone === "dark" ? 0.32 : 0.68}
+        />
+      ))}
+    </>
+  );
+}
+
 function BotanicalSvg({
+  side,
   data,
-  viewBox,
-  preserveAspectRatio,
   refs,
   initialEffectiveP,
-  className,
 }: {
+  side: "left" | "right";
   data: BotanicalSideData;
-  viewBox: string;
-  preserveAspectRatio: string;
   refs: React.MutableRefObject<SideDomRefs>;
   initialEffectiveP: number;
-  className: string;
 }): React.JSX.Element {
+  const prefix = `rv-vine-${side}`;
+  const preserveAspectRatio = side === "left" ? "xMinYMid slice" : "xMaxYMid slice";
+
   const primDash = ((1 - clamp01(initialEffectiveP)) * 100).toFixed(3);
   const secDash = (
-    (1 -
-      localProgress(
-        initialEffectiveP,
-        data.secondaryStem.start,
-        data.secondaryStem.end - data.secondaryStem.start
-      )) *
+    (1 - localProgress(initialEffectiveP, data.secondaryStart, data.secondaryEnd - data.secondaryStart)) *
     100
   ).toFixed(3);
 
+  const initTransform = (threshold: number, span: number, settleSign: -1 | 1, maxTilt = 14) => {
+    const raw = localProgress(initialEffectiveP, threshold, span);
+    const eased = easeOutCubic(raw);
+    const scale = 0.01 + eased * 0.99;
+    const settleDeg = (1 - eased) * (maxTilt * settleSign);
+    return {
+      raw,
+      transform: `rotate(${settleDeg.toFixed(2)}) scale(${scale.toFixed(4)})`,
+    };
+  };
+
   return (
     <svg
-      viewBox={viewBox}
+      viewBox={`0 0 ${VIEWBOX_W} ${VIEWBOX_H}`}
       preserveAspectRatio={preserveAspectRatio}
       fill="none"
       xmlns="http://www.w3.org/2000/svg"
-      className={className}
+      className="h-full w-full"
     >
-      {/* Secondary intertwined stem (behind primary for organic depth) */}
-      <path
-        ref={(el) => {
-          refs.current.secondaryStem = el;
-        }}
-        d={data.secondaryStem.d}
-        pathLength={100}
-        stroke={VINE_STEM}
-        strokeWidth={data.secondaryStem.strokeWidth}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        strokeDasharray={100}
-        strokeOpacity={data.secondaryStem.opacity}
-        style={{ strokeDashoffset: secDash }}
-      />
+      <defs>
+        {/* 3-tone directional gradients aligned to upper-left key light */}
+        <linearGradient id={`${prefix}-leafGradA`} x1="12%" y1="8%" x2="88%" y2="92%">
+          <stop offset="0%" stopColor={VINE_LEAF_LIGHT} />
+          <stop offset="46%" stopColor={VINE_LEAF_MID} />
+          <stop offset="100%" stopColor={VINE_LEAF_DARK} />
+        </linearGradient>
 
-      {/* Primary winding botanical vine stem */}
-      <path
-        ref={(el) => {
-          refs.current.primaryStem = el;
-        }}
-        d={data.primaryStem.d}
-        pathLength={100}
-        stroke={VINE_STEM}
-        strokeWidth={data.primaryStem.strokeWidth}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        strokeDasharray={100}
-        strokeOpacity={data.primaryStem.opacity}
-        style={{ strokeDashoffset: primDash }}
-      />
+        <linearGradient id={`${prefix}-leafGradB`} x1="10%" y1="10%" x2="90%" y2="90%">
+          <stop offset="0%" stopColor={VINE_LEAF_LIGHT} />
+          <stop offset="56%" stopColor={VINE_LEAF_MID} stopOpacity="0.92" />
+          <stop offset="100%" stopColor={VINE_LEAF_DARK} stopOpacity="0.96" />
+        </linearGradient>
 
-      {/* Curling tendrils branching seamlessly off the main stem */}
-      {data.tendrils.map((tendril, idx) => {
-        const lp = easeOutCubic(
-          localProgress(initialEffectiveP, tendril.threshold, tendril.span)
-        );
-        const dash = ((1 - lp) * 100).toFixed(3);
-        return (
-          <g
-            key={`t-${idx}`}
-            transform={`translate(${fmt(tendril.x)} ${fmt(tendril.y)}) rotate(${fmt(tendril.angleDeg)})`}
-          >
-            <path
-              ref={(el) => {
-                refs.current.tendrils[idx] = el;
-              }}
-              d={tendril.d}
-              pathLength={100}
-              stroke={VINE_STEM}
-              strokeWidth={0.85}
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              strokeDasharray={100}
-              strokeOpacity={0.48}
-              style={{ strokeDashoffset: dash }}
-            />
-          </g>
-        );
-      })}
+        <linearGradient id={`${prefix}-leafGradDark`} x1="16%" y1="10%" x2="84%" y2="92%">
+          <stop offset="0%" stopColor={VINE_LEAF_MID} />
+          <stop offset="52%" stopColor={VINE_LEAF_DARK} />
+          <stop offset="100%" stopColor={VINE_STEM_DARK} />
+        </linearGradient>
 
-      {/* Subtle herbarium node dots at tendril forks */}
-      {data.nodes.map((node, idx) => {
-        const raw = localProgress(initialEffectiveP, node.threshold, 0.05);
-        return (
-          <circle
-            key={`n-${idx}`}
-            ref={(el) => {
-              refs.current.nodes[idx] = el;
-            }}
-            cx={fmt(node.x)}
-            cy={fmt(node.y)}
-            r={node.r}
-            fill={VINE_STEM}
-            style={{ opacity: (raw * 0.56).toFixed(3) }}
+        <radialGradient id={`${prefix}-budGrad`} cx="30%" cy="28%" r="76%">
+          <stop offset="0%" stopColor={VINE_BUD_LIGHT} />
+          <stop offset="48%" stopColor={VINE_BUD} />
+          <stop offset="100%" stopColor={VINE_BUD} stopOpacity="0.96" />
+        </radialGradient>
+
+        <filter id={`${prefix}-shadow`} x="-35%" y="-10%" width="170%" height="120%">
+          <feDropShadow
+            dx="0.8"
+            dy="1.4"
+            stdDeviation="1.4"
+            floodColor={VINE_SHADOW}
+            floodOpacity="1"
           />
-        );
-      })}
+        </filter>
+      </defs>
 
-      {/* Veined botanical leaves */}
-      {data.leaves.map((leaf, idx) => {
-        const raw = localProgress(initialEffectiveP, leaf.threshold, leaf.span);
-        const eased = easeOutCubic(raw);
-        const scale = 0.001 + eased * 0.999;
-        const settleAngle = (1 - eased) * (-18 * leaf.side);
-        const opacity =
-          raw <= 0 ? 0 : Math.min(1, raw * 3.4) * leaf.groupOpacity;
-
-        return (
-          <g
-            key={`l-${idx}`}
-            transform={`translate(${fmt(leaf.x)} ${fmt(leaf.y)}) rotate(${fmt(leaf.angleDeg)})`}
-          >
+      {/* Layer 1: recessed background under-leaves & distant sprigs */}
+      <g>
+        {data.backLeaves.map((leaf, idx) => {
+          const st = initTransform(leaf.threshold, leaf.span, leaf.settleSign);
+          const opacity = st.raw <= 0 ? 0 : Math.min(1, st.raw * 3.1) * leaf.targetOpacity;
+          return (
             <g
-              ref={(el) => {
-                refs.current.leaves[idx] = el;
-              }}
-              transform={`rotate(${settleAngle.toFixed(2)}) scale(${scale.toFixed(4)})`}
-              style={{ opacity: opacity.toFixed(3) }}
+              key={`bl-${idx}`}
+              transform={`translate(${fmt(leaf.x)} ${fmt(leaf.y)}) rotate(${fmt(leaf.angleDeg)})`}
             >
-              <path
-                d={leaf.petioleD}
-                stroke={VINE_STEM}
-                strokeWidth={0.72}
-                strokeLinecap="round"
-                strokeOpacity={0.78}
-              />
-              <path
-                d={leaf.bladeD}
-                fill={leaf.fill}
-                fillOpacity={leaf.fillOpacity}
-                stroke={VINE_STEM}
-                strokeWidth={0.68}
-                strokeLinejoin="round"
-                strokeOpacity={0.76}
-              />
-              <path
-                d={leaf.midribD}
-                stroke={VINE_STEM}
-                strokeWidth={0.56}
-                strokeLinecap="round"
-                strokeOpacity={0.72}
-              />
-              {leaf.veinsD.map((vd, vIdx) => (
+              <g
+                ref={(el) => {
+                  refs.current.backLeaves[idx] = el;
+                }}
+                transform={st.transform}
+                style={{ opacity: opacity.toFixed(3) }}
+              >
                 <path
-                  key={vIdx}
-                  d={vd}
-                  stroke={VINE_STEM}
-                  strokeWidth={0.38}
+                  d={leaf.petioleD}
+                  stroke={VINE_STEM_DARK}
+                  strokeWidth={0.7}
                   strokeLinecap="round"
-                  strokeOpacity={0.52}
+                  strokeOpacity={0.58}
                 />
-              ))}
+                <LeafGraphic blade={leaf} prefix={prefix} tone={leaf.tone} />
+              </g>
             </g>
-          </g>
-        );
-      })}
+          );
+        })}
 
-      {/* Rare warm terracotta buds with tiny sage sepals */}
-      {data.buds.map((bud, idx) => {
-        const raw = localProgress(initialEffectiveP, bud.threshold, bud.span);
-        const eased = easeOutCubic(raw);
-        const scale = 0.001 + eased * 0.999;
-        const settleAngle = (1 - eased) * (-12 * bud.side);
-        const opacity = raw <= 0 ? 0 : Math.min(1, raw * 3.8) * 0.65;
-
-        return (
-          <g
-            key={`b-${idx}`}
-            transform={`translate(${fmt(bud.x)} ${fmt(bud.y)}) rotate(${fmt(bud.angleDeg)})`}
-          >
+        {data.backSprigs.map((sprig, idx) => {
+          const st = initTransform(sprig.threshold, sprig.span, sprig.settleSign, 12);
+          const opacity = st.raw <= 0 ? 0 : Math.min(1, st.raw * 3.1) * sprig.targetOpacity;
+          return (
             <g
+              key={`bs-${idx}`}
+              transform={`translate(${fmt(sprig.x)} ${fmt(sprig.y)}) rotate(${fmt(sprig.angleDeg)})`}
+            >
+              <g
+                ref={(el) => {
+                  refs.current.backSprigs[idx] = el;
+                }}
+                transform={st.transform}
+                style={{ opacity: opacity.toFixed(3) }}
+              >
+                <path
+                  d={sprig.twigD}
+                  stroke={VINE_STEM_DARK}
+                  strokeWidth={0.72}
+                  strokeLinecap="round"
+                  strokeOpacity={0.6}
+                />
+                {sprig.blades.map((b, bIdx) => (
+                  <g
+                    key={bIdx}
+                    transform={`translate(${fmt(b.x)} ${fmt(b.y)}) rotate(${fmt(b.angleDeg)})`}
+                  >
+                    <LeafGraphic blade={b} prefix={prefix} tone="dark" />
+                  </g>
+                ))}
+              </g>
+            </g>
+          );
+        })}
+      </g>
+
+      {/* Layer 2: intertwined companion runner stem (2 synchronized passes) */}
+      <g>
+        <path
+          ref={(el) => {
+            refs.current.secondaryEdge = el;
+          }}
+          d={data.secondaryD}
+          pathLength={100}
+          transform="translate(0.55 0.95)"
+          stroke={VINE_STEM_DARK}
+          strokeWidth={data.secondaryWidth + 0.55}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          strokeDasharray={100}
+          strokeOpacity={0.22}
+          style={{ strokeDashoffset: secDash }}
+        />
+        <path
+          ref={(el) => {
+            refs.current.secondaryBase = el;
+          }}
+          d={data.secondaryD}
+          pathLength={100}
+          stroke={VINE_STEM}
+          strokeWidth={data.secondaryWidth}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          strokeDasharray={100}
+          strokeOpacity={0.66}
+          style={{ strokeDashoffset: secDash }}
+        />
+      </g>
+
+      {/* Layer 3: multi-pass sculpted primary climbing stem (3 synchronized passes) */}
+      <g>
+        <path
+          ref={(el) => {
+            refs.current.primaryShadow = el;
+          }}
+          d={data.primaryD}
+          pathLength={100}
+          transform="translate(0.9 1.3)"
+          stroke={VINE_SHADOW}
+          strokeWidth={data.primaryWidth + 1.3}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          strokeDasharray={100}
+          strokeOpacity={0.95}
+          style={{ strokeDashoffset: primDash }}
+        />
+        <path
+          ref={(el) => {
+            refs.current.primaryBase = el;
+          }}
+          data-vine-stem="primary"
+          d={data.primaryD}
+          pathLength={100}
+          stroke={VINE_STEM}
+          strokeWidth={data.primaryWidth}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          strokeDasharray={100}
+          strokeOpacity={0.9}
+          style={{ strokeDashoffset: primDash }}
+        />
+        <path
+          ref={(el) => {
+            refs.current.primaryLight = el;
+          }}
+          d={data.primaryD}
+          pathLength={100}
+          transform="translate(-0.7 -0.5)"
+          stroke={VINE_STEM_LIGHT}
+          strokeWidth={Math.max(0.62, data.primaryWidth * 0.36)}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          strokeDasharray={100}
+          strokeOpacity={0.78}
+          style={{ strokeDashoffset: primDash }}
+        />
+      </g>
+
+      {/* Delicate botanical node stipules at branch forks */}
+      <g>
+        {data.nodes.map((node, idx) => {
+          const raw = localProgress(initialEffectiveP, node.threshold, 0.05);
+          return (
+            <circle
+              key={`nd-${idx}`}
               ref={(el) => {
-                refs.current.buds[idx] = el;
+                refs.current.nodes[idx] = el;
               }}
-              transform={`rotate(${settleAngle.toFixed(2)}) scale(${scale.toFixed(4)})`}
-              style={{ opacity: opacity.toFixed(3) }}
+              cx={fmt(node.x)}
+              cy={fmt(node.y)}
+              r={node.r}
+              fill={VINE_STEM_DARK}
+              style={{ opacity: (raw * 0.72).toFixed(3) }}
+            />
+          );
+        })}
+      </g>
+
+      {/* Layer 4: sunlit foreground foliage, tendrils, sprigs & terracotta buds with organic depth shadow */}
+      <g filter={`url(#${prefix}-shadow)`}>
+        {/* Curling spiral tendrils */}
+        {data.tendrils.map((tendril, idx) => {
+          const lp = easeOutCubic(localProgress(initialEffectiveP, tendril.threshold, tendril.span));
+          const dash = ((1 - lp) * 100).toFixed(3);
+          return (
+            <g
+              key={`td-${idx}`}
+              transform={`translate(${fmt(tendril.x)} ${fmt(tendril.y)}) rotate(${fmt(tendril.angleDeg)})`}
             >
               <path
-                d={bud.pedicelD}
+                ref={(el) => {
+                  refs.current.tendrilShadows[idx] = el;
+                }}
+                d={tendril.d}
+                pathLength={100}
+                transform="translate(0.45 0.65)"
+                stroke={VINE_STEM_DARK}
+                strokeWidth={1.1}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                strokeDasharray={100}
+                strokeOpacity={0.22}
+                style={{ strokeDashoffset: dash }}
+              />
+              <path
+                ref={(el) => {
+                  refs.current.tendrils[idx] = el;
+                }}
+                d={tendril.d}
+                pathLength={100}
                 stroke={VINE_STEM}
-                strokeWidth={0.7}
+                strokeWidth={0.92}
                 strokeLinecap="round"
-                strokeOpacity={0.75}
-              />
-              <path
-                d={bud.budD}
-                fill={VINE_BUD}
-                fillOpacity={0.86}
-                stroke={VINE_BUD}
-                strokeWidth={0.52}
-                strokeOpacity={0.92}
-              />
-              <path
-                d={bud.highlightD}
-                stroke="#fff7f0"
-                strokeWidth={0.45}
-                strokeLinecap="round"
-                strokeOpacity={0.45}
-              />
-              <path
-                d={bud.sepalsD}
-                stroke={VINE_STEM}
-                strokeWidth={0.62}
-                strokeLinecap="round"
-                strokeOpacity={0.82}
+                strokeLinejoin="round"
+                strokeDasharray={100}
+                strokeOpacity={0.72}
+                style={{ strokeDashoffset: dash }}
               />
             </g>
-          </g>
-        );
-      })}
+          );
+        })}
+
+        {/* Paired eucalyptus / olive sprigs */}
+        {data.frontSprigs.map((sprig, idx) => {
+          const st = initTransform(sprig.threshold, sprig.span, sprig.settleSign, 12);
+          const opacity = st.raw <= 0 ? 0 : Math.min(1, st.raw * 3.1) * sprig.targetOpacity;
+          return (
+            <g
+              key={`fs-${idx}`}
+              transform={`translate(${fmt(sprig.x)} ${fmt(sprig.y)}) rotate(${fmt(sprig.angleDeg)})`}
+            >
+              <g
+                ref={(el) => {
+                  refs.current.frontSprigs[idx] = el;
+                }}
+                transform={st.transform}
+                style={{ opacity: opacity.toFixed(3) }}
+              >
+                <path
+                  d={sprig.twigD}
+                  stroke={VINE_STEM}
+                  strokeWidth={0.85}
+                  strokeLinecap="round"
+                  strokeOpacity={0.82}
+                />
+                {sprig.blades.map((b, bIdx) => (
+                  <g
+                    key={bIdx}
+                    transform={`translate(${fmt(b.x)} ${fmt(b.y)}) rotate(${fmt(b.angleDeg)})`}
+                  >
+                    <LeafGraphic blade={b} prefix={prefix} tone={b.tone} />
+                  </g>
+                ))}
+              </g>
+            </g>
+          );
+        })}
+
+        {/* Foreground hero heartleaf philodendron, ivy sprouts & eucalyptus blades */}
+        {data.frontLeaves.map((leaf, idx) => {
+          const st = initTransform(leaf.threshold, leaf.span, leaf.settleSign);
+          const opacity = st.raw <= 0 ? 0 : Math.min(1, st.raw * 3.1) * leaf.targetOpacity;
+          return (
+            <g
+              key={`fl-${idx}`}
+              transform={`translate(${fmt(leaf.x)} ${fmt(leaf.y)}) rotate(${fmt(leaf.angleDeg)})`}
+            >
+              <g
+                ref={(el) => {
+                  refs.current.frontLeaves[idx] = el;
+                }}
+                transform={st.transform}
+                style={{ opacity: opacity.toFixed(3) }}
+              >
+                <path
+                  d={leaf.petioleD}
+                  stroke={VINE_STEM}
+                  strokeWidth={0.88}
+                  strokeLinecap="round"
+                  strokeOpacity={0.84}
+                />
+                <LeafGraphic blade={leaf} prefix={prefix} tone={leaf.tone} />
+              </g>
+            </g>
+          );
+        })}
+
+        {/* Warm terracotta botanical buds with cradling sage sepals */}
+        {data.buds.map((bud, idx) => {
+          const st = initTransform(bud.threshold, bud.span, bud.settleSign, 11);
+          const opacity = st.raw <= 0 ? 0 : Math.min(1, st.raw * 3.1) * 0.92;
+          return (
+            <g
+              key={`bd-${idx}`}
+              transform={`translate(${fmt(bud.x)} ${fmt(bud.y)}) rotate(${fmt(bud.angleDeg)})`}
+            >
+              <g
+                ref={(el) => {
+                  refs.current.buds[idx] = el;
+                }}
+                transform={st.transform}
+                style={{ opacity: opacity.toFixed(3) }}
+              >
+                <path
+                  d={bud.pedicelD}
+                  stroke={VINE_STEM}
+                  strokeWidth={0.8}
+                  strokeLinecap="round"
+                  strokeOpacity={0.84}
+                />
+                <path
+                  d={bud.budD}
+                  fill={`url(#${prefix}-budGrad)`}
+                  stroke={VINE_STEM_DARK}
+                  strokeWidth={0.46}
+                  strokeOpacity={0.42}
+                />
+                <path
+                  d={bud.shadeArcD}
+                  stroke={VINE_STEM_DARK}
+                  strokeWidth={0.55}
+                  strokeLinecap="round"
+                  strokeOpacity={0.28}
+                />
+                <path
+                  d={bud.highlightD}
+                  stroke={VINE_BUD_LIGHT}
+                  strokeWidth={0.68}
+                  strokeLinecap="round"
+                  strokeOpacity={0.88}
+                />
+                <path
+                  d={bud.sepalsD}
+                  stroke={VINE_STEM}
+                  strokeWidth={0.72}
+                  strokeLinecap="round"
+                  strokeOpacity={0.9}
+                />
+                <circle cx={fmt(bud.calyxX)} cy={fmt(bud.calyxY)} r={bud.calyxR} fill={VINE_STEM_DARK} fillOpacity={0.75} />
+              </g>
+            </g>
+          );
+        })}
+      </g>
     </svg>
   );
 }
 
 /* -------------------------------------------------------------------------- */
-/*  Global ScrollVines geometry (asymmetric left & right herbarium lianas)    */
-/* -------------------------------------------------------------------------- */
-
-function createGlobalLeftVine(): BotanicalSideData {
-  // Graceful S-curve hugging the left outer edge (x ~ 16..56 so primary stem
-  // remains richly framed even at 1024px where slice shows ~0..73 viewBox px).
-  const primarySegments: CubicSegment[] = [
-    {
-      p0: { x: 24, y: -22 },
-      p1: { x: 18, y: 58 },
-      p2: { x: 56, y: 112 },
-      p3: { x: 48, y: 186 },
-    },
-    {
-      p0: { x: 48, y: 186 },
-      p1: { x: 40, y: 262 },
-      p2: { x: 14, y: 294 },
-      p3: { x: 20, y: 372 },
-    },
-    {
-      p0: { x: 20, y: 372 },
-      p1: { x: 26, y: 448 },
-      p2: { x: 60, y: 486 },
-      p3: { x: 52, y: 564 },
-    },
-    {
-      p0: { x: 52, y: 564 },
-      p1: { x: 44, y: 638 },
-      p2: { x: 15, y: 676 },
-      p3: { x: 22, y: 746 },
-    },
-    {
-      p0: { x: 22, y: 746 },
-      p1: { x: 28, y: 814 },
-      p2: { x: 52, y: 862 },
-      p3: { x: 38, y: 924 },
-    },
-  ];
-
-  // Thinner companion strand weaving behind & across the primary stem.
-  const secondarySegments: CubicSegment[] = [
-    {
-      p0: { x: 44, y: -16 },
-      p1: { x: 54, y: 72 },
-      p2: { x: 20, y: 138 },
-      p3: { x: 28, y: 224 },
-    },
-    {
-      p0: { x: 28, y: 224 },
-      p1: { x: 36, y: 306 },
-      p2: { x: 66, y: 360 },
-      p3: { x: 54, y: 442 },
-    },
-    {
-      p0: { x: 54, y: 442 },
-      p1: { x: 42, y: 518 },
-      p2: { x: 18, y: 584 },
-      p3: { x: 30, y: 664 },
-    },
-    {
-      p0: { x: 30, y: 664 },
-      p1: { x: 42, y: 740 },
-      p2: { x: 64, y: 804 },
-      p3: { x: 48, y: 916 },
-    },
-  ];
-
-  const tendrils: TendrilSpec[] = [
-    { at: 0.15, side: -1, tilt: 48, reach: 26, curlRadius: 11, curlDir: 1, threshold: 0.15, span: 0.14 },
-    { at: 0.32, side: -1, tilt: 54, reach: 30, curlRadius: 12, curlDir: -1, threshold: 0.32, span: 0.14 },
-    { at: 0.50, side: 1, tilt: 44, reach: 22, curlRadius: 10, curlDir: 1, threshold: 0.50, span: 0.13 },
-    { at: 0.68, side: -1, tilt: 50, reach: 32, curlRadius: 13, curlDir: -1, threshold: 0.68, span: 0.14 },
-    { at: 0.82, side: -1, tilt: 42, reach: 26, curlRadius: 11, curlDir: 1, threshold: 0.82, span: 0.13 },
-  ];
-
-  // 17 asymmetrically spaced herbarium leaves across primary + secondary stems.
-  const leaves: LeafSpec[] = [
-    { stem: "primary", at: 0.055, side: -1, tilt: 50, length: 21, width: 7.4, curve: -2.2, shape: "slender", threshold: 0.05, span: 0.1 },
-    { stem: "primary", at: 0.095, side: 1, tilt: 48, length: 25, width: 9.2, curve: 2.0, shape: "almond", soft: true },
-    { stem: "primary", at: 0.175, side: -1, tilt: 56, length: 30, width: 10.6, curve: -2.8, shape: "lanceolate" },
-    { stem: "secondary", at: 0.19, side: -1, tilt: 46, length: 20, width: 7.2, curve: -1.8, shape: "slender", soft: true },
-    { stem: "primary", at: 0.25, side: 1, tilt: 54, length: 24, width: 8.8, curve: 2.4, shape: "almond", soft: true },
-    { stem: "primary", at: 0.30, side: -1, tilt: 44, length: 28, width: 9.8, curve: -2.1, shape: "lanceolate" },
-    { stem: "secondary", at: 0.36, side: -1, tilt: 58, length: 26, width: 9.4, curve: -2.6, shape: "almond" },
-    { stem: "primary", at: 0.42, side: -1, tilt: 60, length: 31, width: 11.2, curve: -3.0, shape: "almond" },
-    { stem: "primary", at: 0.47, side: 1, tilt: 46, length: 22, width: 7.6, curve: 1.8, shape: "slender", soft: true },
-    { stem: "primary", at: 0.54, side: -1, tilt: 52, length: 27, width: 9.6, curve: -2.4, shape: "lanceolate" },
-    { stem: "secondary", at: 0.57, side: -1, tilt: 48, length: 23, width: 8.4, curve: -2.0, shape: "slender", soft: true },
-    { stem: "primary", at: 0.62, side: 1, tilt: 52, length: 26, width: 9.4, curve: 2.2, shape: "almond", soft: true },
-    { stem: "primary", at: 0.70, side: -1, tilt: 58, length: 30, width: 10.8, curve: -2.8, shape: "lanceolate" },
-    { stem: "secondary", at: 0.76, side: -1, tilt: 44, length: 22, width: 8.0, curve: -1.8, shape: "almond", soft: true },
-    { stem: "primary", at: 0.80, side: 1, tilt: 48, length: 21, width: 7.4, curve: 1.9, shape: "slender", soft: true },
-    { stem: "primary", at: 0.86, side: -1, tilt: 54, length: 28, width: 10.0, curve: -2.5, shape: "almond" },
-    { stem: "primary", at: 0.925, side: -1, tilt: 42, length: 22, width: 7.6, curve: -1.9, shape: "slender", threshold: 0.91, span: 0.085 },
-  ];
-
-  // 4 rare warm terracotta buds.
-  const buds: BudSpec[] = [
-    { stem: "primary", at: 0.215, side: -1, tilt: 36, size: 4.8 },
-    { stem: "secondary", at: 0.445, side: -1, tilt: 34, size: 5.2 },
-    { stem: "primary", at: 0.655, side: -1, tilt: 40, size: 5.0 },
-    { stem: "primary", at: 0.885, side: 1, tilt: 32, size: 4.5, threshold: 0.88, span: 0.09 },
-  ];
-
-  return resolveSide({
-    primarySegments,
-    secondarySegments,
-    primaryWidth: 1.75,
-    primaryOpacity: 0.56,
-    secondaryWidth: 0.92,
-    secondaryOpacity: 0.42,
-    tendrils,
-    leaves,
-    buds,
-  });
-}
-
-function createGlobalRightVine(): BotanicalSideData {
-  // Distinct asymmetric S-curve (NOT a mirror of left!), hugging the right edge
-  // (x ~ 86..126 so primary stem stays richly visible at 1024px+ slice bounds).
-  const primarySegments: CubicSegment[] = [
-    {
-      p0: { x: 122, y: -22 },
-      p1: { x: 130, y: 42 },
-      p2: { x: 90, y: 88 },
-      p3: { x: 94, y: 158 },
-    },
-    {
-      p0: { x: 94, y: 158 },
-      p1: { x: 98, y: 230 },
-      p2: { x: 130, y: 274 },
-      p3: { x: 124, y: 348 },
-    },
-    {
-      p0: { x: 124, y: 348 },
-      p1: { x: 118, y: 416 },
-      p2: { x: 82, y: 446 },
-      p3: { x: 88, y: 522 },
-    },
-    {
-      p0: { x: 88, y: 522 },
-      p1: { x: 94, y: 598 },
-      p2: { x: 128, y: 632 },
-      p3: { x: 120, y: 706 },
-    },
-    {
-      p0: { x: 120, y: 706 },
-      p1: { x: 112, y: 778 },
-      p2: { x: 86, y: 828 },
-      p3: { x: 102, y: 924 },
-    },
-  ];
-
-  // Distinctly phased secondary stem weaving gracefully down the right margin.
-  const secondarySegments: CubicSegment[] = [
-    {
-      p0: { x: 98, y: -14 },
-      p1: { x: 88, y: 68 },
-      p2: { x: 122, y: 146 },
-      p3: { x: 114, y: 238 },
-    },
-    {
-      p0: { x: 114, y: 238 },
-      p1: { x: 106, y: 318 },
-      p2: { x: 76, y: 368 },
-      p3: { x: 90, y: 454 },
-    },
-    {
-      p0: { x: 90, y: 454 },
-      p1: { x: 104, y: 536 },
-      p2: { x: 126, y: 594 },
-      p3: { x: 110, y: 686 },
-    },
-    {
-      p0: { x: 110, y: 686 },
-      p1: { x: 96, y: 764 },
-      p2: { x: 78, y: 834 },
-      p3: { x: 92, y: 916 },
-    },
-  ];
-
-  const tendrils: TendrilSpec[] = [
-    { at: 0.15, side: 1, tilt: 52, reach: 28, curlRadius: 11, curlDir: -1, threshold: 0.15, span: 0.14 },
-    { at: 0.32, side: -1, tilt: 44, reach: 22, curlRadius: 9.5, curlDir: 1, threshold: 0.32, span: 0.13 },
-    { at: 0.50, side: 1, tilt: 56, reach: 31, curlRadius: 12.5, curlDir: 1, threshold: 0.50, span: 0.14 },
-    { at: 0.68, side: 1, tilt: 48, reach: 27, curlRadius: 11, curlDir: -1, threshold: 0.68, span: 0.14 },
-    { at: 0.82, side: 1, tilt: 46, reach: 29, curlRadius: 12, curlDir: 1, threshold: 0.82, span: 0.13 },
-  ];
-
-  // 18 veined botanical leaves across primary & secondary right stems.
-  const leaves: LeafSpec[] = [
-    { stem: "primary", at: 0.052, side: 1, tilt: 52, length: 22, width: 8.0, curve: 2.0, shape: "almond", threshold: 0.05, span: 0.1 },
-    { stem: "primary", at: 0.088, side: -1, tilt: 46, length: 20, width: 7.0, curve: -1.6, shape: "slender", soft: true },
-    { stem: "primary", at: 0.14, side: 1, tilt: 58, length: 29, width: 10.2, curve: 2.6, shape: "lanceolate" },
-    { stem: "secondary", at: 0.185, side: 1, tilt: 48, length: 23, width: 8.4, curve: 2.1, shape: "almond", soft: true },
-    { stem: "primary", at: 0.23, side: -1, tilt: 52, length: 24, width: 8.6, curve: -2.0, shape: "almond", soft: true },
-    { stem: "primary", at: 0.285, side: 1, tilt: 50, length: 30, width: 10.8, curve: 2.8, shape: "lanceolate" },
-    { stem: "secondary", at: 0.34, side: 1, tilt: 56, length: 25, width: 9.0, curve: 2.3, shape: "slender" },
-    { stem: "primary", at: 0.39, side: 1, tilt: 60, length: 27, width: 9.8, curve: 2.4, shape: "almond" },
-    { stem: "primary", at: 0.445, side: -1, tilt: 46, length: 22, width: 7.6, curve: -1.9, shape: "slender", soft: true },
-    { stem: "primary", at: 0.515, side: 1, tilt: 54, length: 31, width: 11.2, curve: 3.0, shape: "almond" },
-    { stem: "secondary", at: 0.55, side: 1, tilt: 44, length: 21, width: 7.5, curve: 1.7, shape: "slender", soft: true },
-    { stem: "primary", at: 0.60, side: -1, tilt: 50, length: 25, width: 8.8, curve: -2.1, shape: "lanceolate", soft: true },
-    { stem: "primary", at: 0.665, side: 1, tilt: 56, length: 28, width: 9.8, curve: 2.5, shape: "lanceolate" },
-    { stem: "secondary", at: 0.72, side: 1, tilt: 50, length: 24, width: 8.6, curve: 2.2, shape: "almond", soft: true },
-    { stem: "primary", at: 0.77, side: -1, tilt: 48, length: 22, width: 7.8, curve: -1.8, shape: "slender", soft: true },
-    { stem: "primary", at: 0.835, side: 1, tilt: 54, length: 29, width: 10.4, curve: 2.7, shape: "almond" },
-    { stem: "secondary", at: 0.89, side: 1, tilt: 42, length: 20, width: 7.2, curve: 1.8, shape: "slender", soft: true },
-    { stem: "primary", at: 0.935, side: 1, tilt: 44, length: 24, width: 8.4, curve: 2.1, shape: "lanceolate", threshold: 0.915, span: 0.085 },
-  ];
-
-  // 4 rare warm terracotta buds.
-  const buds: BudSpec[] = [
-    { stem: "primary", at: 0.195, side: 1, tilt: 34, size: 4.9 },
-    { stem: "secondary", at: 0.415, side: 1, tilt: 38, size: 5.1 },
-    { stem: "primary", at: 0.635, side: 1, tilt: 36, size: 4.8 },
-    { stem: "primary", at: 0.90, side: -1, tilt: 32, size: 4.6, threshold: 0.89, span: 0.085 },
-  ];
-
-  return resolveSide({
-    primarySegments,
-    secondarySegments,
-    primaryWidth: 1.75,
-    primaryOpacity: 0.56,
-    secondaryWidth: 0.92,
-    secondaryOpacity: 0.42,
-    tendrils,
-    leaves,
-    buds,
-  });
-}
-
-/* -------------------------------------------------------------------------- */
-/*  PinnedStageVines geometry ("services" and "process" variants)             */
-/* -------------------------------------------------------------------------- */
-
-function createServicesLeftVine(): BotanicalSideData {
-  // Lower-corner creeping arch rising softly up the left frame of #servicios.
-  const primarySegments: CubicSegment[] = [
-    {
-      p0: { x: 14, y: 742 },
-      p1: { x: 46, y: 678 },
-      p2: { x: 74, y: 604 },
-      p3: { x: 54, y: 518 },
-    },
-    {
-      p0: { x: 54, y: 518 },
-      p1: { x: 34, y: 432 },
-      p2: { x: 14, y: 366 },
-      p3: { x: 36, y: 280 },
-    },
-    {
-      p0: { x: 36, y: 280 },
-      p1: { x: 52, y: 218 },
-      p2: { x: 42, y: 174 },
-      p3: { x: 58, y: 138 },
-    },
-  ];
-
-  const secondarySegments: CubicSegment[] = [
-    {
-      p0: { x: 34, y: 742 },
-      p1: { x: 64, y: 696 },
-      p2: { x: 92, y: 638 },
-      p3: { x: 78, y: 558 },
-    },
-    {
-      p0: { x: 78, y: 558 },
-      p1: { x: 68, y: 500 },
-      p2: { x: 48, y: 462 },
-      p3: { x: 60, y: 416 },
-    },
-  ];
-
-  const tendrils: TendrilSpec[] = [
-    { at: 0.28, side: 1, tilt: 48, reach: 20, curlRadius: 9, curlDir: -1, threshold: 0.26, span: 0.16 },
-    { at: 0.62, side: 1, tilt: 42, reach: 22, curlRadius: 9.5, curlDir: 1, threshold: 0.6, span: 0.16 },
-  ];
-
-  const leaves: LeafSpec[] = [
-    { stem: "primary", at: 0.08, side: 1, tilt: 48, length: 22, width: 8.0, curve: 2.0, shape: "almond", threshold: 0.05, span: 0.12 },
-    { stem: "primary", at: 0.18, side: -1, tilt: 50, length: 20, width: 7.4, curve: -1.8, shape: "slender", soft: true },
-    { stem: "secondary", at: 0.24, side: 1, tilt: 46, length: 19, width: 7.2, curve: 1.8, shape: "almond", soft: true },
-    { stem: "primary", at: 0.36, side: 1, tilt: 52, length: 26, width: 9.4, curve: 2.4, shape: "lanceolate" },
-    { stem: "secondary", at: 0.66, side: 1, tilt: 44, length: 20, width: 7.4, curve: 1.9, shape: "slender", soft: true },
-    { stem: "primary", at: 0.54, side: -1, tilt: 48, length: 23, width: 8.2, curve: -2.0, shape: "almond", soft: true },
-    { stem: "primary", at: 0.72, side: 1, tilt: 54, length: 25, width: 9.2, curve: 2.3, shape: "almond" },
-    { stem: "primary", at: 0.86, side: -1, tilt: 44, length: 19, width: 6.8, curve: -1.7, shape: "slender", soft: true },
-    { stem: "primary", at: 0.94, side: 1, tilt: 34, length: 20, width: 7.2, curve: 1.6, shape: "lanceolate", threshold: 0.88, span: 0.11 },
-  ];
-
-  const buds: BudSpec[] = [
-    { stem: "primary", at: 0.45, side: 1, tilt: 36, size: 4.5 },
-    { stem: "secondary", at: 0.88, side: 1, tilt: 28, size: 4.2, span: 0.12 },
-  ];
-
-  return resolveSide({
-    primarySegments,
-    secondarySegments,
-    primaryWidth: 1.55,
-    primaryOpacity: 0.52,
-    secondaryWidth: 0.85,
-    secondaryOpacity: 0.38,
-    secondaryStart: 0.08,
-    secondaryEnd: 0.68,
-    tendrils,
-    leaves,
-    buds,
-  });
-}
-
-function createServicesRightVine(): BotanicalSideData {
-  // Asymmetric lower-right arch for #servicios.
-  const primarySegments: CubicSegment[] = [
-    {
-      p0: { x: 108, y: 742 },
-      p1: { x: 76, y: 684 },
-      p2: { x: 42, y: 618 },
-      p3: { x: 60, y: 526 },
-    },
-    {
-      p0: { x: 60, y: 526 },
-      p1: { x: 78, y: 438 },
-      p2: { x: 104, y: 360 },
-      p3: { x: 82, y: 266 },
-    },
-    {
-      p0: { x: 82, y: 266 },
-      p1: { x: 64, y: 196 },
-      p2: { x: 76, y: 148 },
-      p3: { x: 58, y: 108 },
-    },
-  ];
-
-  const secondarySegments: CubicSegment[] = [
-    {
-      p0: { x: 86, y: 742 },
-      p1: { x: 54, y: 700 },
-      p2: { x: 26, y: 644 },
-      p3: { x: 44, y: 572 },
-    },
-    {
-      p0: { x: 44, y: 572 },
-      p1: { x: 56, y: 522 },
-      p2: { x: 70, y: 486 },
-      p3: { x: 56, y: 440 },
-    },
-  ];
-
-  const tendrils: TendrilSpec[] = [
-    { at: 0.24, side: -1, tilt: 50, reach: 21, curlRadius: 9, curlDir: 1, threshold: 0.24, span: 0.16 },
-    { at: 0.58, side: -1, tilt: 46, reach: 23, curlRadius: 9.5, curlDir: -1, threshold: 0.56, span: 0.16 },
-    { at: 0.80, side: -1, tilt: 40, reach: 18, curlRadius: 8, curlDir: 1, threshold: 0.78, span: 0.14 },
-  ];
-
-  const leaves: LeafSpec[] = [
-    { stem: "primary", at: 0.09, side: -1, tilt: 50, length: 21, width: 7.8, curve: -1.8, shape: "almond", threshold: 0.05, span: 0.12 },
-    { stem: "primary", at: 0.20, side: 1, tilt: 46, length: 19, width: 7.0, curve: 1.6, shape: "slender", soft: true },
-    { stem: "secondary", at: 0.30, side: -1, tilt: 48, length: 20, width: 7.5, curve: -1.9, shape: "almond", soft: true },
-    { stem: "primary", at: 0.38, side: -1, tilt: 54, length: 27, width: 9.6, curve: -2.4, shape: "lanceolate" },
-    { stem: "primary", at: 0.52, side: 1, tilt: 48, length: 22, width: 8.0, curve: 1.9, shape: "almond", soft: true },
-    { stem: "secondary", at: 0.76, side: -1, tilt: 42, length: 18, width: 6.8, curve: -1.6, shape: "slender", soft: true },
-    { stem: "primary", at: 0.68, side: -1, tilt: 52, length: 26, width: 9.2, curve: -2.3, shape: "lanceolate" },
-    { stem: "primary", at: 0.84, side: 1, tilt: 44, length: 19, width: 7.0, curve: 1.6, shape: "slender", soft: true },
-    { stem: "primary", at: 0.94, side: -1, tilt: 36, length: 21, width: 7.6, curve: -1.7, shape: "almond", threshold: 0.88, span: 0.11 },
-  ];
-
-  const buds: BudSpec[] = [
-    { stem: "primary", at: 0.46, side: -1, tilt: 36, size: 4.4 },
-    { stem: "primary", at: 0.78, side: -1, tilt: 30, size: 4.3 },
-  ];
-
-  return resolveSide({
-    primarySegments,
-    secondarySegments,
-    primaryWidth: 1.55,
-    primaryOpacity: 0.52,
-    secondaryWidth: 0.85,
-    secondaryOpacity: 0.38,
-    secondaryStart: 0.06,
-    secondaryEnd: 0.66,
-    tendrils,
-    leaves,
-    buds,
-  });
-}
-
-function createProcessLeftVine(): BotanicalSideData {
-  // Taller, airier slender ascending stem for #proceso Acts 01 -> 03.
-  const primarySegments: CubicSegment[] = [
-    {
-      p0: { x: 20, y: 742 },
-      p1: { x: 16, y: 632 },
-      p2: { x: 52, y: 556 },
-      p3: { x: 42, y: 454 },
-    },
-    {
-      p0: { x: 42, y: 454 },
-      p1: { x: 32, y: 356 },
-      p2: { x: 16, y: 274 },
-      p3: { x: 38, y: 186 },
-    },
-    {
-      p0: { x: 38, y: 186 },
-      p1: { x: 50, y: 138 },
-      p2: { x: 48, y: 98 },
-      p3: { x: 56, y: 68 },
-    },
-  ];
-
-  const secondarySegments: CubicSegment[] = [
-    {
-      p0: { x: 42, y: 742 },
-      p1: { x: 56, y: 650 },
-      p2: { x: 34, y: 556 },
-      p3: { x: 54, y: 468 },
-    },
-    {
-      p0: { x: 54, y: 468 },
-      p1: { x: 68, y: 406 },
-      p2: { x: 62, y: 356 },
-      p3: { x: 70, y: 312 },
-    },
-  ];
-
-  const tendrils: TendrilSpec[] = [
-    { at: 0.34, side: 1, tilt: 44, reach: 20, curlRadius: 8.5, curlDir: 1, threshold: 0.32, span: 0.16 },
-    { at: 0.70, side: 1, tilt: 40, reach: 22, curlRadius: 9, curlDir: -1, threshold: 0.68, span: 0.15 },
-  ];
-
-  const leaves: LeafSpec[] = [
-    { stem: "primary", at: 0.08, side: 1, tilt: 46, length: 20, width: 6.8, curve: 1.6, shape: "slender", threshold: 0.05, span: 0.12 },
-    { stem: "primary", at: 0.22, side: -1, tilt: 48, length: 21, width: 7.4, curve: -1.8, shape: "lanceolate", soft: true },
-    { stem: "secondary", at: 0.32, side: 1, tilt: 46, length: 19, width: 6.8, curve: 1.6, shape: "slender", soft: true },
-    { stem: "primary", at: 0.42, side: 1, tilt: 50, length: 25, width: 8.4, curve: 2.0, shape: "lanceolate" },
-    { stem: "primary", at: 0.56, side: -1, tilt: 46, length: 21, width: 7.2, curve: -1.7, shape: "almond", soft: true },
-    { stem: "secondary", at: 0.80, side: 1, tilt: 38, length: 18, width: 6.2, curve: 1.5, shape: "slender", soft: true },
-    { stem: "primary", at: 0.74, side: 1, tilt: 50, length: 24, width: 8.2, curve: 2.0, shape: "lanceolate" },
-    { stem: "primary", at: 0.90, side: 1, tilt: 36, length: 19, width: 6.6, curve: 1.5, shape: "slender", threshold: 0.85, span: 0.12 },
-  ];
-
-  const buds: BudSpec[] = [
-    { stem: "primary", at: 0.29, side: 1, tilt: 34, size: 4.3 },
-    { stem: "secondary", at: 0.94, side: 1, tilt: 22, size: 4.2, span: 0.12 },
-    { stem: "primary", at: 0.84, side: -1, tilt: 30, size: 4.4 },
-  ];
-
-  return resolveSide({
-    primarySegments,
-    secondarySegments,
-    primaryWidth: 1.45,
-    primaryOpacity: 0.5,
-    secondaryWidth: 0.8,
-    secondaryOpacity: 0.36,
-    secondaryStart: 0.1,
-    secondaryEnd: 0.72,
-    tendrils,
-    leaves,
-    buds,
-  });
-}
-
-function createProcessRightVine(): BotanicalSideData {
-  // Asymmetric ascending right companion stem for #proceso Acts 01 -> 03.
-  const primarySegments: CubicSegment[] = [
-    {
-      p0: { x: 100, y: 742 },
-      p1: { x: 106, y: 636 },
-      p2: { x: 64, y: 548 },
-      p3: { x: 74, y: 444 },
-    },
-    {
-      p0: { x: 74, y: 444 },
-      p1: { x: 84, y: 340 },
-      p2: { x: 104, y: 262 },
-      p3: { x: 78, y: 170 },
-    },
-    {
-      p0: { x: 78, y: 170 },
-      p1: { x: 64, y: 120 },
-      p2: { x: 68, y: 84 },
-      p3: { x: 58, y: 54 },
-    },
-  ];
-
-  const secondarySegments: CubicSegment[] = [
-    {
-      p0: { x: 78, y: 742 },
-      p1: { x: 62, y: 656 },
-      p2: { x: 86, y: 564 },
-      p3: { x: 62, y: 472 },
-    },
-    {
-      p0: { x: 62, y: 472 },
-      p1: { x: 46, y: 410 },
-      p2: { x: 54, y: 356 },
-      p3: { x: 44, y: 304 },
-    },
-  ];
-
-  const tendrils: TendrilSpec[] = [
-    { at: 0.30, side: -1, tilt: 46, reach: 20, curlRadius: 8.5, curlDir: -1, threshold: 0.28, span: 0.16 },
-    { at: 0.66, side: -1, tilt: 42, reach: 22, curlRadius: 9, curlDir: 1, threshold: 0.64, span: 0.15 },
-  ];
-
-  const leaves: LeafSpec[] = [
-    { stem: "primary", at: 0.075, side: -1, tilt: 46, length: 20, width: 6.8, curve: -1.6, shape: "slender", threshold: 0.05, span: 0.12 },
-    { stem: "primary", at: 0.19, side: 1, tilt: 48, length: 21, width: 7.4, curve: 1.7, shape: "almond", soft: true },
-    { stem: "secondary", at: 0.30, side: -1, tilt: 44, length: 19, width: 6.8, curve: -1.7, shape: "slender", soft: true },
-    { stem: "primary", at: 0.39, side: -1, tilt: 52, length: 26, width: 8.6, curve: -2.1, shape: "lanceolate" },
-    { stem: "primary", at: 0.54, side: 1, tilt: 46, length: 21, width: 7.2, curve: 1.8, shape: "lanceolate", soft: true },
-    { stem: "secondary", at: 0.78, side: -1, tilt: 40, length: 18, width: 6.4, curve: -1.5, shape: "slender", soft: true },
-    { stem: "primary", at: 0.72, side: -1, tilt: 50, length: 24, width: 8.2, curve: -2.0, shape: "almond" },
-    { stem: "primary", at: 0.88, side: 1, tilt: 38, length: 18, width: 6.2, curve: 1.5, shape: "slender", soft: true },
-    { stem: "primary", at: 0.94, side: -1, tilt: 32, length: 20, width: 6.8, curve: -1.6, shape: "lanceolate", threshold: 0.87, span: 0.11 },
-  ];
-
-  const buds: BudSpec[] = [
-    { stem: "primary", at: 0.25, side: -1, tilt: 34, size: 4.3 },
-    { stem: "secondary", at: 0.95, side: -1, tilt: 24, size: 4.2, span: 0.12 },
-    { stem: "primary", at: 0.82, side: -1, tilt: 30, size: 4.4 },
-  ];
-
-  return resolveSide({
-    primarySegments,
-    secondarySegments,
-    primaryWidth: 1.45,
-    primaryOpacity: 0.5,
-    secondaryWidth: 0.8,
-    secondaryOpacity: 0.36,
-    secondaryStart: 0.1,
-    secondaryEnd: 0.74,
-    tendrils,
-    leaves,
-    buds,
-  });
-}
-
-/* -------------------------------------------------------------------------- */
-/*  Export 1: Global ScrollVines (1:1 continuous document scroll growth)      */
+/*  Global top-to-bottom ScrollVines (0% -> 100% document scroll progress)    */
 /* -------------------------------------------------------------------------- */
 
 export function ScrollVines(): React.JSX.Element {
-  const leftData = useMemo(() => createGlobalLeftVine(), []);
-  const rightData = useMemo(() => createGlobalRightVine(), []);
+  const leftData = useMemo(() => createLeftVine(), []);
+  const rightData = useMemo(() => createRightVine(), []);
 
   const leftRefs = useRef<SideDomRefs>(createEmptySideRefs());
   const rightRefs = useRef<SideDomRefs>(createEmptySideRefs());
@@ -1435,8 +1550,8 @@ export function ScrollVines(): React.JSX.Element {
         1,
         document.documentElement.scrollHeight - window.innerHeight
       );
-      const rawP = clamp01(window.scrollY / maxScroll);
-      const effectiveP = INITIAL_PROGRESS + rawP * (1 - INITIAL_PROGRESS);
+      const p = clamp01(window.scrollY / maxScroll);
+      const effectiveP = INITIAL_PROGRESS + p * (1 - INITIAL_PROGRESS);
       applySideProgress(leftRefs.current, leftData, effectiveP);
       applySideProgress(rightRefs.current, rightData, effectiveP);
     };
@@ -1447,7 +1562,7 @@ export function ScrollVines(): React.JSX.Element {
       }
     };
 
-    // Unconditional 1:1 scroll growth (runs even under prefers-reduced-motion).
+    // Unconditional continuous scroll growth (runs even under prefers-reduced-motion)
     update();
     window.addEventListener("scroll", schedule, { passive: true });
     window.addEventListener("resize", schedule, { passive: true });
@@ -1470,108 +1585,37 @@ export function ScrollVines(): React.JSX.Element {
 
   return (
     <div aria-hidden="true" className="pointer-events-none select-none">
-      <div className="fixed inset-y-0 left-0 z-20 hidden w-[62px] pointer-events-none select-none overflow-hidden lg:block xl:w-[78px] 2xl:w-[144px]">
+      <div
+        ref={(el) => {
+          leftRefs.current.wrapper = el;
+        }}
+        data-scroll-vines-side="left"
+        data-vine-progress={INITIAL_PROGRESS.toFixed(3)}
+        className="fixed inset-y-0 left-0 z-20 hidden w-[74px] pointer-events-none select-none overflow-hidden xl:block 2xl:w-[126px]"
+      >
         <BotanicalSvg
+          side="left"
           data={leftData}
-          viewBox="0 0 140 900"
-          preserveAspectRatio="xMinYMin slice"
           refs={leftRefs}
           initialEffectiveP={INITIAL_PROGRESS}
-          className="h-full w-full"
         />
       </div>
 
-      <div className="fixed inset-y-0 right-0 z-20 hidden w-[62px] pointer-events-none select-none overflow-hidden lg:block xl:w-[78px] 2xl:w-[144px]">
+      <div
+        ref={(el) => {
+          rightRefs.current.wrapper = el;
+        }}
+        data-scroll-vines-side="right"
+        data-vine-progress={INITIAL_PROGRESS.toFixed(3)}
+        className="fixed inset-y-0 right-0 z-20 hidden w-[74px] pointer-events-none select-none overflow-hidden xl:block 2xl:w-[126px]"
+      >
         <BotanicalSvg
+          side="right"
           data={rightData}
-          viewBox="0 0 140 900"
-          preserveAspectRatio="xMaxYMin slice"
           refs={rightRefs}
           initialEffectiveP={INITIAL_PROGRESS}
-          className="h-full w-full"
         />
       </div>
     </div>
   );
 }
-
-/* -------------------------------------------------------------------------- */
-/*  Export 2: PinnedStageVines (imperatively driven inside sticky viewports)  */
-/* -------------------------------------------------------------------------- */
-
-export interface PinnedStageVinesHandle {
-  update: (progress: number) => void;
-}
-
-export const PinnedStageVines = forwardRef<
-  PinnedStageVinesHandle,
-  { variant?: "services" | "process"; className?: string }
->(function PinnedStageVines({ variant = "services", className = "" }, ref) {
-  const { leftData, rightData } = useMemo(() => {
-    if (variant === "process") {
-      return {
-        leftData: createProcessLeftVine(),
-        rightData: createProcessRightVine(),
-      };
-    }
-    return {
-      leftData: createServicesLeftVine(),
-      rightData: createServicesRightVine(),
-    };
-  }, [variant]);
-
-  const leftRefs = useRef<SideDomRefs>(createEmptySideRefs());
-  const rightRefs = useRef<SideDomRefs>(createEmptySideRefs());
-
-  const apply = useCallback(
-    (progress: number) => {
-      const clamped = clamp01(progress);
-      const effectiveP = INITIAL_PROGRESS + clamped * (1 - INITIAL_PROGRESS);
-      applySideProgress(leftRefs.current, leftData, effectiveP);
-      applySideProgress(rightRefs.current, rightData, effectiveP);
-    },
-    [leftData, rightData]
-  );
-
-  useImperativeHandle(
-    ref,
-    () => ({
-      update: apply,
-    }),
-    [apply]
-  );
-
-  useEffect(() => {
-    // Initialize with a gentle living botanical whisper on mount.
-    apply(0);
-  }, [apply]);
-
-  return (
-    <div
-      aria-hidden="true"
-      className={`absolute inset-y-0 left-0 right-0 pointer-events-none select-none overflow-hidden hidden lg:block ${className}`.trim()}
-    >
-      <div className="absolute inset-y-0 left-0 w-[86px] xl:w-[100px] 2xl:w-[116px]">
-        <BotanicalSvg
-          data={leftData}
-          viewBox="0 0 120 720"
-          preserveAspectRatio="xMinYMax slice"
-          refs={leftRefs}
-          initialEffectiveP={INITIAL_PROGRESS}
-          className="h-full w-full"
-        />
-      </div>
-
-      <div className="absolute inset-y-0 right-0 w-[86px] xl:w-[100px] 2xl:w-[116px]">
-        <BotanicalSvg
-          data={rightData}
-          viewBox="0 0 120 720"
-          preserveAspectRatio="xMaxYMax slice"
-          refs={rightRefs}
-          initialEffectiveP={INITIAL_PROGRESS}
-          className="h-full w-full"
-        />
-      </div>
-    </div>
-  );
-});
