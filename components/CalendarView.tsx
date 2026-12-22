@@ -270,7 +270,6 @@ export function CalendarView({
             <span className="h-2.5 w-2.5 rounded-sm bg-sage" aria-hidden="true" />
             Seleccionado
           </span>
-          <span className="ml-auto text-xs text-ink-soft">Hora local ({timeZone})</span>
         </div>
       </div>
 
